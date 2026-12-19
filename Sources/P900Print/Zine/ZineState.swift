@@ -8,6 +8,9 @@ struct ZineSheetPreview: Identifiable {
     struct Label { var text: String; var rect: CGRect }
     var id: Int { index }
     var index: Int
+    /// The signature and the sheet's place in it, for zines sewn in signatures.
+    var signature = 1
+    var nest = 0
     var front: NSImage?
     var back: NSImage?
     var frontLabels: [Label]
@@ -23,7 +26,17 @@ final class ZineState: ObservableObject {
     @Published var active = false
     @Published var sourceURL: URL?
     @Published var report: ZineReport?
-    @Published var format: ZineFormat = .a5Saddle { didSet { rebuild() } }
+    @Published var format: ZineFormat = ZineFormat(rawValue: UserDefaults.standard.string(forKey: "zineFormat") ?? "") ?? .a5Saddle {
+        didSet { UserDefaults.standard.set(format.rawValue, forKey: "zineFormat"); rebuild() }
+    }
+    /// Sheets in each signature, for a zine sewn in signatures.
+    @Published var sheetsPerSignature: Int = max(1, UserDefaults.standard.object(forKey: "zineSheetsPerSignature") as? Int ?? 4) {
+        didSet { UserDefaults.standard.set(sheetsPerSignature, forKey: "zineSheetsPerSignature"); rebuild() }
+    }
+    /// Creep compensation at the centre sheet, mm. 0 for thin zines.
+    @Published var creepMM: Double = UserDefaults.standard.object(forKey: "zineCreepMM") as? Double ?? 0 {
+        didSet { UserDefaults.standard.set(creepMM, forKey: "zineCreepMM"); rebuild() }
+    }
     @Published var borderless: Bool = UserDefaults.standard.object(forKey: "zineBorderless") as? Bool ?? true {
         didSet { UserDefaults.standard.set(borderless, forKey: "zineBorderless"); rebuild() }
     }
@@ -49,14 +62,16 @@ final class ZineState: ObservableObject {
     // MARK: Per paper and feed
 
     private var paperFeedKey: String { "\(app.paperID).\(app.feed.rawValue)" }
+    /// A6 sits on the sheet the other way round from A5, so it keeps its own back side setting.
+    private var backTurnedKey: String { "zineBackTurned.\(format.foldAcross ? "" : "a6.")\(paperFeedKey)" }
 
-    /// Back side drawn turned 180°. Right when the stack is flipped on its long edge (the default with
-    /// the rear feeder); the test sheet confirms it.
+    /// Back side drawn turned 180°. With the stack flipped on its long edge that is right for A5, whose
+    /// spread lies across the sheet, and wrong for A6, which stands upright. The test sheet confirms it.
     var backTurned: Bool {
-        get { UserDefaults.standard.object(forKey: "zineBackTurned.\(paperFeedKey)") as? Bool ?? true }
+        get { UserDefaults.standard.object(forKey: backTurnedKey) as? Bool ?? format.foldAcross }
         set {
             objectWillChange.send()
-            UserDefaults.standard.set(newValue, forKey: "zineBackTurned.\(paperFeedKey)")
+            UserDefaults.standard.set(newValue, forKey: backTurnedKey)
             rebuild()
         }
     }
@@ -130,16 +145,19 @@ final class ZineState: ObservableObject {
         generation += 1
         let gen = generation
         let format = self.format, borderless = self.borderless, addBlanks = self.addBlanks
+        let perSignature = self.sheetsPerSignature, creep = Millimeters.toPoints(self.creepMM)
         let name = url.displayName
         building = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let report = ZineValidation.validate(url: url, format: format, borderless: borderless, addBlanks: addBlanks)
+            let report = ZineValidation.validate(url: url, format: format, borderless: borderless, addBlanks: addBlanks,
+                                                 sheetsPerSignature: perSignature)
             var previews: [ZineSheetPreview] = []
             var imposed: URL?
             var failure: String?
             if !report.hasErrors, let doc = PDFPages.open(url) {
                 let job = ZineJob(format: format, geometry: geo,
-                                  padding: ZineImposition.padding(sourcePages: report.pageCount, format: format))
+                                  padding: ZineImposition.padding(sourcePages: report.pageCount, format: format),
+                                  sheetsPerSignature: perSignature, creep: creep)
                 do {
                     let dir = FileManager.default.temporaryDirectory
                         .appendingPathComponent(AppConfig.dataFolder, isDirectory: true)
@@ -169,20 +187,23 @@ final class ZineState: ObservableObject {
         guard let doc = PDFPages.open(imposed) else { return [] }
         let area = job.geometry.area.size
         func labels(_ side: ZineSide, back: Bool) -> [ZineSheetPreview.Label] {
-            ZineSlot.allCases.map { slot in
-                let pos = slot == .left ? side.left : side.right
-                let r = job.geometry.placement(slot, back: back, bleed: .none).trim
-                let text = job.sourcePage(pos).map(String.init) ?? "blank"
-                // PDF y runs up, the screen's down.
-                return .init(text: text, rect: CGRect(x: r.minX / area.width, y: 1 - r.maxY / area.height,
-                                                      width: r.width / area.width, height: r.height / area.height))
+            (0..<job.format.copiesPerSheet).flatMap { copy in
+                ZineSlot.allCases.map { slot in
+                    let pos = slot == .left ? side.left : side.right
+                    let r = job.geometry.placement(slot, back: back, bleed: .none, copy: copy).trim
+                    let text = job.sourcePage(pos).map(String.init) ?? "blank"
+                    // PDF y runs up, the screen's down.
+                    return ZineSheetPreview.Label(text: text, rect: CGRect(x: r.minX / area.width, y: 1 - r.maxY / area.height,
+                                                                           width: r.width / area.width, height: r.height / area.height))
+                }
             }
         }
         return job.sheets.enumerated().map { i, s in
             func img(_ n: Int) -> NSImage? {
                 doc.page(at: n).flatMap { PDFPages.renderPreview($0, maxSide: 700) }.map { NSImage(cgImage: $0, size: .zero) }
             }
-            return ZineSheetPreview(index: i + 1, front: img(2 * i + 1), back: img(2 * i + 2),
+            return ZineSheetPreview(index: i + 1, signature: s.signature, nest: s.nest,
+                                    front: img(2 * i + 1), back: img(2 * i + 2),
                                     frontLabels: labels(s.front, back: false), backLabels: labels(s.back, back: true))
         }
     }
@@ -255,7 +276,10 @@ final class ZineState: ObservableObject {
                               tagWithPaperProfile: app.tagWithPaperProfile, queue: app.queue, copies: runCopies,
                               driver: driver, tone: Tone())
         let q = app.queue
-        let snapshot = app.currentSettings().merging(["zine": format.rawValue, "zinePass": "\(pass)"]) { $1 }
+        var extra = ["zine": format.rawValue, "zinePass": "\(pass)"]
+        if format.usesSignatures { extra["zineSheetsPerSignature"] = "\(sheetsPerSignature)" }
+        if creepMM > 0 { extra["zineCreepMM"] = ZineValidation.fmt(creepMM) }
+        let snapshot = app.currentSettings().merging(extra) { $1 }
         let thumb = sheets.first?.front
         let sheetsPrinted = pass == .fronts ? sheetCount * runCopies : (pass == .testFront ? 1 : 0)
         stop.set(false)

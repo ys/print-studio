@@ -44,15 +44,17 @@ enum ZineValidation {
     /// Size tolerance, mm.
     static let toleranceMM: Double = 0.5
 
-    static func validate(url: URL, format: ZineFormat, borderless: Bool, addBlanks: Bool = false) -> ZineReport {
+    static func validate(url: URL, format: ZineFormat, borderless: Bool, addBlanks: Bool = false,
+                         sheetsPerSignature: Int = 4) -> ZineReport {
         guard let doc = CGPDFDocument(url as CFURL) else {
             return ZineReport(checks: [ZineCheck(level: .error, kind: .open, message: "This file can't be opened as a PDF.")])
         }
-        return validate(document: doc, format: format, borderless: borderless, addBlanks: addBlanks)
+        return validate(document: doc, format: format, borderless: borderless, addBlanks: addBlanks,
+                        sheetsPerSignature: sheetsPerSignature)
     }
 
     static func validate(document doc: CGPDFDocument, format: ZineFormat, borderless: Bool,
-                         addBlanks: Bool = false) -> ZineReport {
+                         addBlanks: Bool = false, sheetsPerSignature: Int = 4) -> ZineReport {
         var r = ZineReport()
         guard doc.isUnlocked else {
             r.checks.append(ZineCheck(level: .error, kind: .open, message: "This PDF is password protected. Export an unlocked copy."))
@@ -153,6 +155,10 @@ enum ZineValidation {
         if !r.hasErrors {
             let sheets = padded / format.pagesPerSheet
             var line = "\(n) pages \(format.pageName), \(sheets) sheet\(sheets == 1 ? "" : "s")"
+            if format.usesSignatures {
+                line += " " + signatureSummary(sheets: sheets, perSignature: sheetsPerSignature)
+            }
+            if format.copiesPerSheet > 1 { line += ", \(format.copiesPerSheet) zines per run" }
             if r.bleedMM >= 0.25 { line += ", \(fmt(r.bleedMM)) mm bleed" }
             r.checks.insert(ZineCheck(level: .ok, kind: .summary, message: line + "."), at: 0)
         }
@@ -167,6 +173,14 @@ enum ZineValidation {
         let total = ZineImposition.paddedCount(n, format: format)
         if n < 2 { return "\(blanks.count) blank page\(blanks.count == 1 ? "" : "s") at the end: \(range)." }
         return "\(blanks.count) blank page\(blanks.count == 1 ? "" : "s") before the back cover: \(range), page \(n) moves to \(total)."
+    }
+
+    /// "in 3 signatures (4, 4, 3 sheets)"
+    static func signatureSummary(sheets: Int, perSignature: Int) -> String {
+        let sizes = ZineImposition.signatureSizes(sheets: sheets, perSignature: perSignature)
+        if sizes.count == 1 { return "in 1 signature" }
+        let list = Set(sizes).count == 1 ? "\(sizes[0]) sheets each" : sizes.map(String.init).joined(separator: ", ") + " sheets"
+        return "in \(sizes.count) signatures (\(list))"
     }
 
     /// A4 either way, or two format pages side by side.

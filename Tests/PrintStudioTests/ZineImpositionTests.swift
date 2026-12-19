@@ -218,4 +218,142 @@ final class ZineImpositionTests: XCTestCase {
         XCTAssertEqual(Millimeters.fromPoints(Double(s.trimSize.height)), 210, accuracy: 0.1)
         XCTAssertEqual(Millimeters.fromPoints(s.bleed.smallest), 3, accuracy: 0.1)
     }
+    // MARK: v2: signatures, A6 two up, creep
+
+    func testSignaturesAreSmallBookletsInOrder() {
+        // 32 pages, 4 sheets per signature: pages 1–16 then 17–32.
+        let sheets = ZineImposition.signatures(pageCount: 32, sheetsPerSignature: 4)
+        XCTAssertEqual(sheets.count, 8)
+        XCTAssertEqual(sheets.map(\.signature), [1, 1, 1, 1, 2, 2, 2, 2])
+        XCTAssertEqual(sheets[0].front, ZineSide(left: 16, right: 1))
+        XCTAssertEqual(sheets[3].back, ZineSide(left: 8, right: 9))
+        XCTAssertEqual(sheets[4].front, ZineSide(left: 32, right: 17))
+        XCTAssertEqual(sheets[4].back, ZineSide(left: 18, right: 31))
+        XCTAssertEqual(sheets[7].back, ZineSide(left: 24, right: 25))
+        let all = sheets.flatMap { [$0.front.left, $0.front.right, $0.back.left, $0.back.right] }
+        XCTAssertEqual(all.sorted(), Array(1...32))
+    }
+
+    func testLastSignatureTakesTheRest() {
+        XCTAssertEqual(ZineImposition.signatureSizes(sheets: 11, perSignature: 4), [4, 4, 3])
+        XCTAssertEqual(ZineImposition.signatureSizes(sheets: 8, perSignature: 4), [4, 4])
+        XCTAssertEqual(ZineImposition.signatureSizes(sheets: 3, perSignature: 4), [3])
+        let sheets = ZineImposition.signatures(pageCount: 44, sheetsPerSignature: 4)
+        XCTAssertEqual(sheets.last?.signature, 3)
+        XCTAssertEqual(sheets.last?.back, ZineSide(left: 38, right: 39))
+        XCTAssertEqual(ZineValidation.signatureSummary(sheets: 11, perSignature: 4), "in 3 signatures (4, 4, 3 sheets)")
+        XCTAssertEqual(ZineValidation.signatureSummary(sheets: 8, perSignature: 4), "in 2 signatures (4 sheets each)")
+    }
+
+    func testOneBigSignatureIsSaddleStitch() {
+        XCTAssertEqual(ZineImposition.signatures(pageCount: 44, sheetsPerSignature: 11),
+                       ZineImposition.saddleStitch(pageCount: 44))
+    }
+
+    func testCreepGrowsTowardTheCentreSheet() {
+        let sheets = ZineImposition.saddleStitch(pageCount: 20)
+        XCTAssertEqual(sheets.first!.creepShift(total: 1), 0)
+        XCTAssertEqual(sheets.last!.creepShift(total: 1), 1)
+        XCTAssertEqual(sheets[2].creepShift(total: 1), 0.5)
+        XCTAssertEqual(ZineImposition.saddleStitch(pageCount: 4)[0].creepShift(total: 1), 0)
+    }
+
+    func testCreepMovesPagesTowardTheFoldButKeepsTheClip() {
+        let g = geometry()
+        let shift = Millimeters.toPoints(1)
+        let plain = g.placement(.left, back: false, bleed: .none)
+        let crept = g.placement(.left, back: false, bleed: .none, creep: shift)
+        XCTAssertEqual(crept.clip, plain.clip)
+        XCTAssertEqual(crept.trim, plain.trim)
+        // The page's outer corner moves up, toward the fold in the middle of the sheet.
+        let a = CGPoint.zero.applying(plain.transform), b = CGPoint.zero.applying(crept.transform)
+        assertClose(b.y - a.y, CGFloat(shift))
+        let right = g.placement(.right, back: false, bleed: .none, creep: shift)
+        let r0 = CGPoint.zero.applying(g.placement(.right, back: false, bleed: .none).transform)
+        assertClose(CGPoint.zero.applying(right.transform).y - r0.y, -CGFloat(shift))
+    }
+
+    private func a6(borderless: Bool = true, backTurned: Bool = false) -> ZineSheetGeometry {
+        ZineSheetGeometry.make(format: .a6TwoUp, paper: a4, margin: 8.4, extra: 0, bottomMargin: 0,
+                               borderless: borderless, backTurned: backTurned)
+    }
+
+    func testA6TwoCopiesMeetAtTheCutAndTheFold() {
+        let g = a6()
+        let page = ZineFormat.a6TwoUp.pageSize
+        for copy in 0..<2 {
+            let l = g.placement(.left, back: false, bleed: .none, copy: copy).trim
+            let r = g.placement(.right, back: false, bleed: .none, copy: copy).trim
+            assertClose(l.maxX, a4.width / 2)
+            assertClose(r.minX, a4.width / 2)
+            assertClose(l.width, page.width)
+            assertClose(l.height, page.height)
+            if copy == 0 { assertClose(l.minY, a4.height / 2) } else { assertClose(l.maxY, a4.height / 2) }
+        }
+        // Upright: the page's top stays up.
+        let p = g.placement(.left, back: false, bleed: .none, copy: 0)
+        XCTAssertGreaterThan(CGPoint(x: 0, y: page.height).applying(p.transform).y, CGPoint.zero.applying(p.transform).y)
+    }
+
+    func testA6BleedNeverAtTheCut() {
+        let g = a6()
+        let b = Millimeters.toPoints(3)
+        let top = g.placement(.left, back: false, bleed: .uniform(b), copy: 0)
+        assertClose(top.clip.minY, top.trim.minY)
+        assertClose(top.clip.maxX, top.trim.maxX)
+        XCTAssertGreaterThan(top.clip.maxY, top.trim.maxY)
+        assertClose(top.clip.minX, 0)   // the outer edge runs off the paper
+        let bottom = g.placement(.right, back: false, bleed: .uniform(b), copy: 1)
+        assertClose(bottom.clip.maxY, bottom.trim.maxY)
+        assertClose(bottom.clip.minX, bottom.trim.minX)
+        XCTAssertLessThan(bottom.clip.minY, bottom.trim.minY)
+    }
+
+    func testA6WithMarginsFits() {
+        let g = a6(borderless: false)
+        let box = CGRect(origin: .zero, size: g.area.size).insetBy(dx: -0.01, dy: -0.01)
+        for copy in 0..<2 {
+            for slot in ZineSlot.allCases {
+                XCTAssertTrue(box.contains(g.placement(slot, back: false, bleed: .none, copy: copy).trim))
+            }
+        }
+    }
+
+    func testA6ImposedPDF() throws {
+        let src = try makeZinePDF(pages: 8, sizeMM: CGSize(width: 111, height: 154), trimBleedMM: 3)
+        defer { try? FileManager.default.removeItem(at: src) }
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("zine-a6-\(UUID().uuidString.prefix(8)).pdf")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let job = ZineJob(format: .a6TwoUp, geometry: a6(), padding: ZineImposition.padding(sourcePages: 8, format: .a6TwoUp))
+        XCTAssertEqual(try ZineBuilder.build(source: CGPDFDocument(src as CFURL)!, job: job, to: out), 2)
+        XCTAssertEqual(CGPDFDocument(out as CFURL)?.numberOfPages, 4)
+        let r = ZineValidation.validate(url: src, format: .a6TwoUp, borderless: true)
+        XCTAssertFalse(r.hasErrors, "\(r.errors)")
+        XCTAssertTrue(r.checks.first?.message.contains("2 zines per run") == true)
+    }
+
+    func testBleedBoxKeepsPrinterMarksOut() throws {
+        // A page with 3 mm bleed and 10 mm more for crop marks: bleed stops at the BleedBox.
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("zine-marks-\(UUID().uuidString.prefix(8)).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var box = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let ctx = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        let m = CGFloat(Millimeters.toPoints(13))
+        var media = CGRect(x: 0, y: 0, width: ZineFormat.a5Saddle.pageSize.width + 2 * m,
+                           height: ZineFormat.a5Saddle.pageSize.height + 2 * m)
+        var trim = media.insetBy(dx: m, dy: m)
+        var bleed = trim.insetBy(dx: -CGFloat(Millimeters.toPoints(3)), dy: -CGFloat(Millimeters.toPoints(3)))
+        let info: [String: Any] = [
+            kCGPDFContextMediaBox as String: NSData(bytes: &media, length: MemoryLayout<CGRect>.size),
+            kCGPDFContextTrimBox as String: NSData(bytes: &trim, length: MemoryLayout<CGRect>.size),
+            kCGPDFContextBleedBox as String: NSData(bytes: &bleed, length: MemoryLayout<CGRect>.size),
+        ]
+        ctx.beginPDFPage(info as CFDictionary)
+        ctx.endPDFPage()
+        ctx.closePDF()
+        let s = ZineSourcePage(CGPDFDocument(url as CFURL)!.page(at: 1)!, format: .a5Saddle)
+        XCTAssertEqual(Millimeters.fromPoints(Double(s.trimSize.width)), 148, accuracy: 0.1)
+        XCTAssertEqual(Millimeters.fromPoints(s.bleed.left), 3, accuracy: 0.1)
+        XCTAssertEqual(Millimeters.fromPoints(s.bleed.top), 3, accuracy: 0.1)
+    }
 }

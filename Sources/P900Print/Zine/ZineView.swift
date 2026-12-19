@@ -93,7 +93,9 @@ struct ZineSheetsPane: View {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         ForEach(z.sheets) { sheet in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("Sheet \(sheet.index)")
+                                Text(z.format.usesSignatures
+                                     ? "Sheet \(sheet.index) · signature \(sheet.signature)\(sheet.nest == 0 ? ", outside sheet" : "")"
+                                     : "Sheet \(sheet.index)")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
                                 HStack(alignment: .top, spacing: 14) {
@@ -129,12 +131,24 @@ struct ZineSheetsPane: View {
                             .fixedSize()
                             .position(x: l.rect.minX * geo.size.width + 26, y: l.rect.minY * geo.size.height + 18)
                     }
-                    // The fold.
+                    // The fold, and for A6 the cut across the middle.
                     Path { p in
-                        p.move(to: CGPoint(x: 0, y: geo.size.height / 2))
-                        p.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height / 2))
+                        if z.format.foldAcross {
+                            p.move(to: CGPoint(x: 0, y: geo.size.height / 2))
+                            p.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height / 2))
+                        } else {
+                            p.move(to: CGPoint(x: geo.size.width / 2, y: 0))
+                            p.addLine(to: CGPoint(x: geo.size.width / 2, y: geo.size.height))
+                        }
                     }
                     .stroke(s.palette.accent.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    if !z.format.foldAcross {
+                        Path { p in
+                            p.move(to: CGPoint(x: 0, y: geo.size.height / 2))
+                            p.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height / 2))
+                        }
+                        .stroke(s.palette.accent.opacity(0.9), lineWidth: 1)
+                    }
                 }
             }
             .aspectRatio(ratio, contentMode: .fit)
@@ -161,6 +175,7 @@ struct ZinePanel: View {
                             ForEach(ZineFormat.allCases) { f in Text(f.label).tag(f) }
                         }
                         .labelsHidden()
+                        formatOptions
                     }
                     section("Paper") { PaperPicker() }
                     section("Sheet") {
@@ -184,7 +199,9 @@ struct ZinePanel: View {
                         .pickerStyle(.segmented)
                         Toggle("Print backs last sheet first", isOn: Binding(get: { z.reverseBacks },
                                                                              set: { z.reverseBacks = $0 }))
-                        Text("Turned 180° matches flipping the stack on its long edge. Print the test sheet to confirm. Both are saved for this paper and feed.")
+                        Text(z.format.foldAcross
+                             ? "Turned 180° matches flipping the stack on its long edge. Print the test sheet to confirm. Both are saved for this paper and feed."
+                             : "Same way matches flipping the stack on its long edge for A6. Print the test sheet to confirm. Both are saved for this paper and feed.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -201,6 +218,30 @@ struct ZinePanel: View {
                 .background(s.palette.bg.opacity(0.6))
         }
         .background(s.palette.panel)
+    }
+
+    @ViewBuilder private var formatOptions: some View {
+        if z.format.usesSignatures {
+            Stepper(value: $z.sheetsPerSignature, in: 1...12) {
+                Text("Sheets per signature ") + Text("\(z.sheetsPerSignature)").monospacedDigit()
+                    + Text(" (\(z.sheetsPerSignature * 4) pages)").foregroundColor(.secondary)
+            }
+            note("Each signature folds on its own. Stack them in order and sew through the folds. The last one takes the sheets left over.")
+        }
+        if z.format == .a6TwoUp {
+            note("Each sheet carries the zine twice. Cut along the solid line, then fold each half on the dashed line.")
+        }
+        Stepper(value: $z.creepMM, in: 0...3, step: 0.1) {
+            Text("Creep ") + Text(z.creepMM == 0 ? "off" : "\(ZineValidation.fmt(z.creepMM)) mm").monospacedDigit()
+        }
+        note("For thicker zines: moves the pages of the inner sheets toward the fold, up to this much on the centre sheet\(z.format.usesSignatures ? " of each signature" : "").")
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var fileSection: some View {

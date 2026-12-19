@@ -40,8 +40,16 @@ struct ZineSourcePage {
             }
         }
         trimSize = trim.size
-        bleed = ZineBleed(left: Double(max(trim.minX - seen.minX, 0)), right: Double(max(seen.maxX - trim.maxX, 0)),
-                          top: Double(max(seen.maxY - trim.maxY, 0)), bottom: Double(max(trim.minY - seen.minY, 0)))
+        // Bleed reaches to the BleedBox when the PDF has one around the trim, so printer marks outside it
+        // (an export with crop marks) are never treated as bleed. Otherwise to the edge of the page.
+        var outer = seen
+        let bleedBox = page.getBoxRect(.bleedBox).applying(upright).standardized.intersection(seen)
+        if !bleedBox.isNull, bleedBox.contains(trim.insetBy(dx: 0.5, dy: 0.5)),
+           abs(bleedBox.width - seen.width) > tolerance || abs(bleedBox.height - seen.height) > tolerance {
+            outer = bleedBox
+        }
+        bleed = ZineBleed(left: Double(max(trim.minX - outer.minX, 0)), right: Double(max(outer.maxX - trim.maxX, 0)),
+                          top: Double(max(outer.maxY - trim.maxY, 0)), bottom: Double(max(trim.minY - outer.minY, 0)))
         transform = upright.concatenating(CGAffineTransform(translationX: -trim.minX, y: -trim.minY))
     }
 
@@ -67,8 +75,14 @@ struct ZineJob {
     var geometry: ZineSheetGeometry
     /// Page of the padded zine → page of the PDF, or nil for a blank page.
     var padding: [Int?]
+    /// Sheets per signature, for a zine sewn in signatures.
+    var sheetsPerSignature = 4
+    /// Creep compensation at the centre sheet of each signature, points.
+    var creep: Double = 0
 
-    var sheets: [ZineSheet] { ZineImposition.sheets(pageCount: padding.count, format: format) }
+    var sheets: [ZineSheet] {
+        ZineImposition.sheets(pageCount: padding.count, format: format, sheetsPerSignature: sheetsPerSignature)
+    }
 
     /// The PDF page drawn in a slot, or nil when the slot is blank.
     func sourcePage(_ position: Int) -> Int? {
@@ -91,21 +105,24 @@ enum ZineBuilder {
         for sheet in sheets {
             for (side, back) in [(sheet.front, false), (sheet.back, true)] {
                 ctx.beginPDFPage(nil)
-                for slot in ZineSlot.allCases {
-                    let position = slot == .left ? side.left : side.right
-                    guard let n = job.sourcePage(position), let page = source.page(at: n) else { continue }
-                    let src = ZineSourcePage(page, format: job.format)
-                    let place = job.geometry.placement(slot, back: back, bleed: src.bleed)
-                    // A page a little off the format size is scaled to the trim, the same in both directions.
-                    let fit = min(Double(job.geometry.page.width) / max(Double(src.trimSize.width), 1),
-                                  Double(job.geometry.page.height) / max(Double(src.trimSize.height), 1))
-                    ctx.saveGState()
-                    ctx.clip(to: place.clip)
-                    ctx.concatenate(src.transform
-                        .concatenating(CGAffineTransform(scaleX: CGFloat(fit), y: CGFloat(fit)))
-                        .concatenating(place.transform))
-                    ctx.drawPDFPage(page)
-                    ctx.restoreGState()
+                for copy in 0..<job.format.copiesPerSheet {
+                    for slot in ZineSlot.allCases {
+                        let position = slot == .left ? side.left : side.right
+                        guard let n = job.sourcePage(position), let page = source.page(at: n) else { continue }
+                        let src = ZineSourcePage(page, format: job.format)
+                        let place = job.geometry.placement(slot, back: back, bleed: src.bleed, copy: copy,
+                                                           creep: sheet.creepShift(total: job.creep))
+                        // A page a little off the format size is scaled to the trim, the same in both directions.
+                        let fit = min(Double(job.geometry.page.width) / max(Double(src.trimSize.width), 1),
+                                      Double(job.geometry.page.height) / max(Double(src.trimSize.height), 1))
+                        ctx.saveGState()
+                        ctx.clip(to: place.clip)
+                        ctx.concatenate(src.transform
+                            .concatenating(CGAffineTransform(scaleX: CGFloat(fit), y: CGFloat(fit)))
+                            .concatenating(place.transform))
+                        ctx.drawPDFPage(page)
+                        ctx.restoreGState()
+                    }
                 }
                 ctx.endPDFPage()
             }

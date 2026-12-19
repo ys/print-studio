@@ -10,41 +10,48 @@ enum Millimeters {
     static func fromPoints(_ pt: Double) -> Double { pt / 72 * 25.4 }
 }
 
-/// How a zine is laid out on the sheets. v1 has one; signatures and A6 come later.
+/// How a zine is laid out on the sheets.
 enum ZineFormat: String, CaseIterable, Identifiable {
+    /// One booklet, the sheets nested and stapled in the fold.
     case a5Saddle
+    /// Booklets of a few sheets each (signatures), stacked in order and sewn.
+    case a5Signatures
+    /// The A6 spread twice on each A4, cut in half after printing: two zines per run.
+    case a6TwoUp
 
     var id: String { rawValue }
     var label: String {
         switch self {
         case .a5Saddle: return "A5 saddle-stitched on A4"
+        case .a5Signatures: return "A5 sewn in signatures on A4"
+        case .a6TwoUp: return "A6, two per A4"
         }
     }
     /// The page size the PDF must have (finished size, without bleed), mm, portrait.
     var pageMM: CGSize {
         switch self {
-        case .a5Saddle: return CGSize(width: 148, height: 210)
+        case .a5Saddle, .a5Signatures: return CGSize(width: 148, height: 210)
+        case .a6TwoUp: return CGSize(width: 105, height: 148)
         }
     }
     var pageName: String {
         switch self {
-        case .a5Saddle: return "A5"
+        case .a5Saddle, .a5Signatures: return "A5"
+        case .a6TwoUp: return "A6"
         }
     }
     /// The sheet it prints on (a SheetSize id), fed portrait.
-    var sheetID: String {
-        switch self {
-        case .a5Saddle: return "a4"
-        }
-    }
+    var sheetID: String { "a4" }
     /// The sheet size, mm, portrait.
-    var sheetMM: CGSize {
-        switch self {
-        case .a5Saddle: return CGSize(width: 210, height: 297)
-        }
-    }
-    /// Zine pages per sheet, both sides together.
+    var sheetMM: CGSize { CGSize(width: 210, height: 297) }
+    /// Zine pages per sheet, both sides together, in one copy.
     var pagesPerSheet: Int { 4 }
+    /// Copies of the zine each sheet makes.
+    var copiesPerSheet: Int { self == .a6TwoUp ? 2 : 1 }
+    /// The spread lies across the sheet with the fold across its middle (A5), or upright with the fold
+    /// down the middle and a cut across it (A6).
+    var foldAcross: Bool { self != .a6TwoUp }
+    var usesSignatures: Bool { self == .a5Signatures }
 
     var pageSize: CGSize {
         CGSize(width: Millimeters.toPoints(Double(pageMM.width)), height: Millimeters.toPoints(Double(pageMM.height)))
@@ -60,6 +67,17 @@ struct ZineSide: Equatable {
 struct ZineSheet: Equatable {
     var front: ZineSide
     var back: ZineSide
+    /// The signature the sheet belongs to, from 1. A saddle-stitched zine is one signature.
+    var signature = 1
+    /// Where the sheet nests in its signature: 0 is the outside sheet.
+    var nest = 0
+    /// Sheets in its signature.
+    var nestCount = 1
+
+    /// Creep compensation for this sheet: none on the outside sheet, all of it on the centre sheet.
+    func creepShift(total: Double) -> Double {
+        nestCount > 1 ? total * Double(nest) / Double(nestCount - 1) : 0
+    }
 }
 
 /// The left or right page of a spread.
@@ -89,18 +107,42 @@ enum ZineImposition {
     }
 
     /// Saddle stitch: the sheets nest inside each other and fold in the middle.
-    /// Sheet i (from 0): front N-2i | 2i+1, back 2i+2 | N-2i-1.
-    static func saddleStitch(pageCount n: Int) -> [ZineSheet] {
+    /// Sheet i (from 0): front N-2i | 2i+1, back 2i+2 | N-2i-1. `offset` numbers the pages from offset + 1.
+    static func saddleStitch(pageCount n: Int, offset: Int = 0, signature: Int = 1) -> [ZineSheet] {
         guard n > 0, n % 4 == 0 else { return [] }
-        return (0..<(n / 4)).map { i in
-            ZineSheet(front: ZineSide(left: n - 2 * i, right: 2 * i + 1),
-                      back: ZineSide(left: 2 * i + 2, right: n - 2 * i - 1))
+        let count = n / 4
+        return (0..<count).map { i in
+            ZineSheet(front: ZineSide(left: offset + n - 2 * i, right: offset + 2 * i + 1),
+                      back: ZineSide(left: offset + 2 * i + 2, right: offset + n - 2 * i - 1),
+                      signature: signature, nest: i, nestCount: count)
         }
     }
 
-    static func sheets(pageCount n: Int, format: ZineFormat) -> [ZineSheet] {
+    /// Sheets in each signature: `perSignature` each, the last one taking what is left over.
+    static func signatureSizes(sheets: Int, perSignature: Int) -> [Int] {
+        guard sheets > 0 else { return [] }
+        let k = max(perSignature, 1)
+        var sizes = [Int](repeating: k, count: sheets / k)
+        if sheets % k > 0 { sizes.append(sheets % k) }
+        return sizes
+    }
+
+    /// Signatures: each a small saddle-stitched booklet of consecutive pages, printed in order.
+    static func signatures(pageCount n: Int, sheetsPerSignature: Int) -> [ZineSheet] {
+        guard n > 0, n % 4 == 0 else { return [] }
+        var offset = 0
+        var out: [ZineSheet] = []
+        for (i, size) in signatureSizes(sheets: n / 4, perSignature: sheetsPerSignature).enumerated() {
+            out += saddleStitch(pageCount: size * 4, offset: offset, signature: i + 1)
+            offset += size * 4
+        }
+        return out
+    }
+
+    static func sheets(pageCount n: Int, format: ZineFormat, sheetsPerSignature: Int = 4) -> [ZineSheet] {
         switch format {
-        case .a5Saddle: return saddleStitch(pageCount: n)
+        case .a5Saddle, .a6TwoUp: return saddleStitch(pageCount: n)
+        case .a5Signatures: return signatures(pageCount: n, sheetsPerSignature: sheetsPerSignature)
         }
     }
 }
@@ -141,6 +183,8 @@ struct ZineSheetGeometry {
     var backTurned: Bool
     /// Finished page size, points, portrait.
     var page: CGSize
+    /// The spread turned across the sheet (A5), or upright twice, one above the other (A6).
+    var foldAcross = true
 
     /// Geometry for a format on a printer sheet. `extra` is how far the borderless canvas reaches past
     /// the paper on each side; `bottomMargin` is extra room the feed needs at the bottom (rear slot).
@@ -157,46 +201,67 @@ struct ZineSheetGeometry {
                           height: max(Double(paper.height) - bottom - margin, 1))
         }
         return ZineSheetGeometry(paper: paper, area: area, borderless: borderless, backTurned: backTurned,
-                                 page: format.pageSize)
+                                 page: format.pageSize, foldAcross: format.foldAcross)
     }
 
-    /// Scale applied to the pages: 1 borderless, otherwise small enough for both halves to fit inside the
-    /// margins with the fold kept at the middle of the paper.
+    /// Scale applied to the pages: 1 borderless, otherwise small enough for the pages to fit inside the
+    /// margins with the fold (and the A6 cut) kept at the middle of the paper.
     var scale: Double {
         if borderless { return 1 }
-        let mid = Double(paper.height) / 2
-        let half = min(mid - Double(area.minY), Double(area.maxY) - mid)
-        // The spread is turned 90°: a page's height runs across the sheet, its width along it.
-        return min(1, Double(area.width) / Double(page.height), half / Double(page.width))
+        let midY = Double(paper.height) / 2, midX = Double(paper.width) / 2
+        let halfH = min(midY - Double(area.minY), Double(area.maxY) - midY)
+        if foldAcross {
+            // The spread is turned 90°: a page's height runs across the sheet, its width along it.
+            return min(1, Double(area.width) / Double(page.height), halfH / Double(page.width))
+        }
+        let halfW = min(midX - Double(area.minX), Double(area.maxX) - midX)
+        return min(1, halfW / Double(page.width), halfH / Double(page.height))
     }
 
-    /// The spread is turned a quarter turn left onto the portrait sheet: the left page in the bottom half,
-    /// the right page in the top half, page tops toward the sheet's left edge. The two pages meet at the
-    /// fold, the middle of the paper. A back turned 180° swaps the halves and points the tops right.
-    func placement(_ slot: ZineSlot, back: Bool, bleed: ZineBleed) -> ZinePlacement {
+    /// A5: the spread is turned a quarter turn left onto the portrait sheet: the left page in the bottom
+    /// half, the right page in the top half, page tops toward the sheet's left edge. The two pages meet at
+    /// the fold, the middle of the paper.
+    /// A6: the spread stands upright, left page left, fold down the middle; copy 0 in the top half, copy 1
+    /// in the bottom half, meeting at the cut.
+    /// A back turned 180° is turned about the middle of the paper. `creep` moves the page that far toward
+    /// the fold; what passes the fold is cut off.
+    func placement(_ slot: ZineSlot, back: Bool, bleed: ZineBleed, copy: Int = 0, creep: Double = 0) -> ZinePlacement {
         let s = scale
         let pw = Double(page.width), ph = Double(page.height)
-        let mid = Double(paper.height) / 2
-        let cx = borderless ? Double(paper.width) / 2 : Double(area.midX)
-        let tx = cx + s * ph / 2
-        let ty = slot == .left ? mid - s * pw : mid
-        var t = CGAffineTransform(scaleX: CGFloat(s), y: CGFloat(s))
-            .concatenating(CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0))   // quarter turn left
-            .concatenating(CGAffineTransform(translationX: CGFloat(tx), y: CGFloat(ty)))
+        let midY = Double(paper.height) / 2, midX = Double(paper.width) / 2
+        var t: CGAffineTransform
+        if foldAcross {
+            let cx = borderless ? midX : Double(area.midX)
+            let tx = cx + s * ph / 2
+            let ty = slot == .left ? midY - s * pw : midY
+            t = CGAffineTransform(scaleX: CGFloat(s), y: CGFloat(s))
+                .concatenating(CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0))   // quarter turn left
+                .concatenating(CGAffineTransform(translationX: CGFloat(tx), y: CGFloat(ty)))
+        } else {
+            let tx = slot == .left ? midX - s * pw : midX
+            let ty = copy == 0 ? midY : midY - s * ph
+            t = CGAffineTransform(scaleX: CGFloat(s), y: CGFloat(s))
+                .concatenating(CGAffineTransform(translationX: CGFloat(tx), y: CGFloat(ty)))
+        }
         if back && backTurned {
             t = t.concatenating(CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: paper.width, ty: paper.height))
         }
         // From paper coordinates to the imposed page, whose origin is the corner of `area`.
         t = t.concatenating(CGAffineTransform(translationX: -area.minX, y: -area.minY))
 
-        // Bleed on the outer edges only: the spine edge (right of a left page, left of a right page) never.
+        // Bleed on the outer edges only: never at the fold (right of a left page, left of a right page),
+        // nor at the A6 cut.
         let use = borderless ? bleed : .none
         let l = slot == .left ? use.left : 0
         let r = slot == .right ? use.right : 0
-        let upright = CGRect(x: -l, y: -use.bottom, width: pw + l + r, height: ph + use.bottom + use.top)
+        let top = foldAcross || copy == 0 ? use.top : 0
+        let bottom = foldAcross || copy != 0 ? use.bottom : 0
+        let upright = CGRect(x: -l, y: -bottom, width: pw + l + r, height: ph + bottom + top)
         let pageBox = CGRect(x: 0, y: 0, width: area.width, height: area.height)
         let trim = CGRect(x: 0, y: 0, width: pw, height: ph).applying(t).standardized
         let clip = upright.applying(t).standardized.intersection(pageBox)
-        return ZinePlacement(transform: t, trim: trim, clip: clip)
+        let shift = slot == .left ? creep : -creep
+        let drawn = creep == 0 ? t : CGAffineTransform(translationX: CGFloat(shift), y: 0).concatenating(t)
+        return ZinePlacement(transform: drawn, trim: trim, clip: clip)
     }
 }

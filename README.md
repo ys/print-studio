@@ -131,7 +131,21 @@ before the back cover.
 5. Print backs. If the backs come out in the wrong order, turn on Print backs last sheet first.
 
 With Borderless on, pages run off the outer edges using the PDF's bleed; the fold edge never uses bleed. With it
-off, pages are scaled to fit inside the printer's margins and the bleed is ignored.
+off, pages are scaled to fit inside the printer's margins and the bleed is ignored. A PDF exported with crop marks
+works too: the app uses its TrimBox and BleedBox, so the marks never print.
+
+**Formats:**
+
+- A5 saddle-stitched on A4: one booklet, the sheets nested and stapled in the fold.
+- A5 sewn in signatures on A4: the zine is split into small booklets of a few sheets each (Sheets per signature,
+  4 by default, so 16 pages). Each one folds on its own; stack them in order and sew through the folds. The last
+  signature takes the sheets left over. The preview names the signature and outside sheet of each.
+- A6, two per A4: each sheet carries the same A6 spread twice, one above the other. Cut along the middle, then
+  fold each half. Each run makes two zines. A6 keeps its own Back side setting (Same way by default).
+
+**Creep:** for thicker zines, the inner sheets stick out at the open edge once folded. Creep moves the pages of
+each inner sheet toward the fold, from nothing on the outside sheet up to the amount you set on the centre sheet
+(of each signature). Roughly the paper thickness times the number of sheets; 0.1 mm per sheet is a start.
 
 ## Settings
 
