@@ -165,8 +165,8 @@ enum ZineValidation {
         guard let a = blanks.first, let b = blanks.last else { return "" }
         let range = a == b ? "page \(a) is blank" : "pages \(a)–\(b) are blank"
         let total = ZineImposition.paddedCount(n, format: format)
-        if n < 2 { return "\(blanks.count) blank page\(blanks.count == 1 ? "" : "s") added at the end: \(range)." }
-        return "\(blanks.count) blank page\(blanks.count == 1 ? "" : "s") added before the back cover: \(range), page \(n) moves to \(total)."
+        if n < 2 { return "\(blanks.count) blank page\(blanks.count == 1 ? "" : "s") at the end: \(range)." }
+        return "\(blanks.count) blank page\(blanks.count == 1 ? "" : "s") before the back cover: \(range), page \(n) moves to \(total)."
     }
 
     /// A4 either way, or two format pages side by side.

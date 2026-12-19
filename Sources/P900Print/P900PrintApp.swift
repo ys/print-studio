@@ -28,7 +28,9 @@ struct P900PrintApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Print") { state.newPrint() }
                     .keyboardShortcut("n", modifiers: .command)
-                Button("Open Image…") { state.openPanel() }
+                Button(AppConfig.zine ? "Open…" : "Open Image…") {
+                    ZineState.shared.active ? ZineState.shared.openPanel() : state.openPanel()
+                }
                     .keyboardShortcut("o", modifiers: .command)
                 Divider()
                 Button("Install Photoshop Script…") { PhotoshopScript.install() }
@@ -46,7 +48,7 @@ struct P900PrintApp: App {
                                                                           set: { state.checkPrintSize = $0 }))
             }
             CommandGroup(replacing: .printItem) {
-                Button("Print") { state.startPrint(dryRun: false) }
+                Button("Print") { if !ZineState.shared.active { state.startPrint(dryRun: false) } }
                     .keyboardShortcut("p", modifiers: .command)
             }
         }
@@ -94,7 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        if let u = urls.first { AppState.shared.load(url: u) }
+        guard let u = urls.first else { return }
+        if ZineState.shared.active { ZineState.shared.load(url: u) } else { AppState.shared.load(url: u) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

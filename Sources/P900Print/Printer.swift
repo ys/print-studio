@@ -25,6 +25,13 @@ enum AppConfig {
     static let dataFolder = string("PrintStudioDataFolder") ?? "P900Print"
     /// Folder name under Pictures for the print history copies.
     static let historyFolder = string("PrintStudioHistoryFolder") ?? "P900 Print History"
+    /// Zine mode (build.sh --zine). PRINT_STUDIO_ZINE=1 turns it on without a rebuild, 0 turns it off.
+    static let zine: Bool = {
+        if let env = ProcessInfo.processInfo.environment["PRINT_STUDIO_ZINE"] {
+            return ["1", "true", "yes"].contains(env.lowercased())
+        }
+        return info["PrintStudioZine"] as? Bool ?? false
+    }()
 }
 
 // MARK: - Driver constants (taken from each printer's installed Epson PPD)

@@ -79,7 +79,7 @@ final class ZineImpositionTests: XCTestCase {
         XCTAssertEqual(p[23], 22, "the back cover stays last")
         XCTAssertEqual(ZineImposition.blankPositions(sourcePages: 22), [22, 23])
         XCTAssertEqual(ZineValidation.blankDescription(sourcePages: 22, format: .a5Saddle),
-                       "2 blank pages added before the back cover: pages 22–23 are blank, page 22 moves to 24.")
+                       "2 blank pages before the back cover: pages 22–23 are blank, page 22 moves to 24.")
     }
 
     func testPaddingFortyTwoPages() {

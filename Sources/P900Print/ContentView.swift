@@ -19,14 +19,16 @@ struct ContentView: View {
             if s.tab == .log {
                 LogView()
             } else if s.tab == .print {
-                VStack(spacing: 0) {
-                    if s.sessions.count > 1 { SessionStrip() }
-                    HStack(spacing: 0) {
-                        PreviewPane()
-                            .frame(minWidth: 440)
-                        Divider()
-                        ControlsPane()
-                            .frame(width: 380)
+                ZineSwitchboard {
+                    VStack(spacing: 0) {
+                        if s.sessions.count > 1 { SessionStrip() }
+                        HStack(spacing: 0) {
+                            PreviewPane()
+                                .frame(minWidth: 440)
+                            Divider()
+                            ControlsPane()
+                                .frame(width: 380)
+                        }
                     }
                 }
             } else {
@@ -104,7 +106,7 @@ struct ContentView: View {
             }
         }
         .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
-            s.handleDrop(providers)
+            ZineState.shared.active ? ZineState.shared.handleDrop(providers) : s.handleDrop(providers)
         }
     }
 }

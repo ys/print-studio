@@ -5,6 +5,7 @@
 #   ./build.sh                                  Kalina Print Studio for the Epson SC-P900
 #   ./build.sh --printer et8550                 Print Studio ET-8550 for the Epson ET-8550
 #   ./build.sh --printer et8550 --name "Studio" any name; it becomes ~/Applications/Studio.app
+#   add --zine for the Photo | Zine switch (imposes and prints A5 zines on A4)
 #   add --open to launch it when done
 #
 # Each name is a separate app with its own settings, papers, print history and Photoshop inbox,
@@ -15,6 +16,7 @@ cd "$(dirname "$0")"
 PRINTER="p900"
 NAME=""
 OPEN=0
+ZINE=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --printer) PRINTER="${2:-}"; shift 2 ;;
@@ -22,7 +24,8 @@ while [ $# -gt 0 ]; do
         --name) NAME="${2:-}"; shift 2 ;;
         --name=*) NAME="${1#*=}"; shift ;;
         --open) OPEN=1; shift ;;
-        -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --zine) ZINE=1; shift ;;
+        -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1 (try --help)" >&2; exit 1 ;;
     esac
 done
@@ -68,6 +71,9 @@ PLIST="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :PrintStudioPrinter $PRINTER" "$PLIST"
 /usr/libexec/PlistBuddy -c "Set :PrintStudioDataFolder $DATA_FOLDER" "$PLIST"
 /usr/libexec/PlistBuddy -c "Set :PrintStudioHistoryFolder $HISTORY_FOLDER" "$PLIST"
+if [ "$ZINE" = 1 ]; then
+    /usr/libexec/PlistBuddy -c "Add :PrintStudioZine bool true" "$PLIST"
+fi
 # The version (0.1, 0.2...) is set by hand in Info.plist. The build number is the commit count,
 # so it goes up with every change. A copy without git history (a downloaded zip) keeps the number in Info.plist.
 if BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null)"; then
@@ -85,6 +91,8 @@ sed -e "s|\"/P900Print\"|\"/$DATA_FOLDER\"|" -e "s|Kalina Print Studio|$NAME|g" 
 codesign --force --deep --sign - "$APP"
 
 echo ""
-echo "Installed: $APP (version $VERSION, build $BUILD, printer $PRINTER)"
+ZINE_NOTE=""
+[ "$ZINE" = 1 ] && ZINE_NOTE=", zine mode"
+echo "Installed: $APP (version $VERSION, build $BUILD, printer $PRINTER$ZINE_NOTE)"
 echo "Photoshop script: $SCRIPT"
 if [ "$OPEN" = 1 ]; then open "$APP"; fi
