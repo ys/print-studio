@@ -356,4 +356,12 @@ final class ZineImpositionTests: XCTestCase {
         XCTAssertEqual(Millimeters.fromPoints(s.bleed.left), 3, accuracy: 0.1)
         XCTAssertEqual(Millimeters.fromPoints(s.bleed.top), 3, accuracy: 0.1)
     }
+
+    func testET8550PrintsEachJobLastPageFirst() throws {
+        // Zine passes go out as one job written last first for this driver, so sheet 1 still prints first.
+        let et = try String(contentsOf: ppdURL(.et8550), encoding: .isoLatin1)
+        XCTAssertTrue(Printer.ppdPrintsLastPageFirst(et))
+        XCTAssertFalse(Printer.ppdPrintsLastPageFirst("*DefaultOutputOrder: Normal\n"))
+        XCTAssertFalse(Printer.ppdPrintsLastPageFirst("*PPD-Adobe: \"4.3\"\n"))
+    }
 }

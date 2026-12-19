@@ -216,9 +216,11 @@ struct PDFPrintJob {
     let tone: Tone
     /// Extra CUPS options for every batch.
     var extraOptions: [(String, String)] = []
-    /// Pages per job. 1 keeps the pages in the order sent whatever the driver does: the ET-8550 driver
-    /// prints each job last page first and ignores outputorder.
+    /// Pages per job.
     var batchSize = PDFPrintJob.pagesPerBatch
+    /// Write each job's pages last first, for a driver that prints a job last page first, so the
+    /// sheets still come out in the order of `pages`.
+    var reverseInJob = false
 
     struct Outcome {
         var text: String
@@ -252,7 +254,7 @@ struct PDFPrintJob {
                 var bleed = false
                 var inBatch: [Int] = []
 
-                for p in chunk {
+                for p in (reverseInJob ? chunk.reversed() : chunk) {
                     if shouldStop() { stopped = true; break }
                     guard let page = doc.page(at: p) else {
                         lines.append("Page \(p) could not be read and was skipped.")
@@ -286,6 +288,7 @@ struct PDFPrintJob {
                     if stopped { break outer }
                     continue
                 }
+                if reverseInJob { inBatch.reverse() }
                 let label = inBatch.count == 1 ? "page \(inBatch[0])" : "pages \(inBatch.first!)–\(inBatch.last!)"
 
                 if dryRun {

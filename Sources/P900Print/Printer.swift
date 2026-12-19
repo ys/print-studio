@@ -358,6 +358,18 @@ enum Printer {
         return text.contains("*OpenUI *EPIJ_Medi")
     }
 
+    /// True when the queue's driver prints each job last page first (the ET-8550's PPD says
+    /// DefaultOutputOrder: Reverse, and the driver ignores outputorder=normal).
+    static func queuePrintsLastPageFirst(_ queue: String) -> Bool {
+        let ppd = "/etc/cups/ppd/\(queue).ppd"
+        guard let text = try? String(contentsOfFile: ppd, encoding: .isoLatin1) else { return false }
+        return ppdPrintsLastPageFirst(text)
+    }
+
+    static func ppdPrintsLastPageFirst(_ text: String) -> Bool {
+        text.split(separator: "\n").contains { $0.hasPrefix("*DefaultOutputOrder:") && $0.contains("Reverse") }
+    }
+
     static func driverOptions(sheet: SheetSize, bleed: Bool, mediaCode: String,
                               driver: DriverSettings) -> [(String, String)] {
         profile.driverOptions(sheet, bleed, mediaCode, driver)
