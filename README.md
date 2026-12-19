@@ -125,10 +125,20 @@ before the back cover.
    printing, warnings (no bleed, images under 240 ppi, CMYK or untagged images, fonts not embedded) don't.
 2. Check the sheets in the preview. Page numbers are on screen only.
 3. Test sheet prints the front of sheet 1. Turn it over as the app says, then Test back. If the back is upside
-   down, switch Back side between Same way and Turned 180°. It is saved per paper and feed.
-4. Print fronts. Take the stack out without changing its order, turn it over on its long edge, and load it in the
-   same feed with the blank side where the printed side was.
+   down, switch Back side between Same way and Turned 180°. It is saved per paper and feed, and the app's
+   instruction follows it: Turned 180° turns the stack over like a book page, Same way top to bottom.
+4. Print fronts. Take the stack out without changing its order, turn it over as the app says, and load it in
+   the same feed with the blank side where the printed side was.
 5. Print backs. If the backs come out in the wrong order, turn on Print backs last sheet first.
+
+Each pass goes to the printer as one job, sheet 1 first. The ET-8550 driver prints a job last page first, so the
+app writes the pages last first for it. Sheets A to B prints part of a run: to finish one, or to redo a single
+sheet (the same number twice). With Print backs last sheet first, backs go from B down to A, and a line under the
+range says which sheet prints first.
+
+**Color:** the zine prints in color with the paper profile and intent from photo mode. Photo mode's black and white
+never carries over. When every page of the PDF is black and white, Black and white becomes available and prints
+with Epson's black and white photo mode, using photo mode's toning and tone.
 
 With Borderless on, pages run off the outer edges using the PDF's bleed; the fold edge never uses bleed. With it
 off, pages are scaled to fit inside the printer's margins and the bleed is ignored. A PDF exported with crop marks

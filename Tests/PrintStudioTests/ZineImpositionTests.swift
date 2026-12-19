@@ -365,15 +365,6 @@ final class ZineImpositionTests: XCTestCase {
         XCTAssertFalse(Printer.ppdPrintsLastPageFirst("*PPD-Adobe: \"4.3\"\n"))
     }
 
-    func testEpsonStandardOptionsExistInBothDrivers() throws {
-        for printer in [PrinterModel.p900, .et8550] {
-            let ppd = try PPD(ppdURL(printer))
-            for (k, v) in Printer.epsonStandardOptions {
-                XCTAssertTrue(ppd.options[k]?.contains(v) == true, "\(printer) \(k)=\(v)")
-            }
-        }
-    }
-
     func testZineNeverPrintsInBlackAndWhite() throws {
         // Photo mode's black and white sent color zine pages through Black and White Photo (EPIJ_Ink_=3).
         let app = AppState.shared
@@ -388,5 +379,18 @@ final class ZineImpositionTests: XCTestCase {
                                  uniquingKeysWith: { $1 })
         if let ink = options["EPIJ_Ink_"] { XCTAssertEqual(ink, "1") }
         XCTAssertNil(options["EPIJ_MoGm"])
+    }
+
+    func testZineBlackAndWhiteOnlyWhenEveryPageIs() {
+        let z = ZineState.shared
+        defer { z.blackAndWhite = false; z.colorPages = nil }
+        z.blackAndWhite = true
+        z.colorPages = nil              // still checking
+        XCTAssertNil(z.driverSettings.blackAndWhite)
+        z.colorPages = [3, 7]           // some pages in color
+        XCTAssertNil(z.driverSettings.blackAndWhite)
+        z.colorPages = []               // all black and white
+        XCTAssertNotNil(z.driverSettings.blackAndWhite)
+        XCTAssertEqual(z.driverSettings.inkCode, "3")
     }
 }

@@ -358,14 +358,6 @@ enum Printer {
         return text.contains("*OpenUI *EPIJ_Medi")
     }
 
-    /// Driver options that hand color to Epson's driver in its EPSON Standard (sRGB) mode, the way a print
-    /// from Preview or Affinity with the driver's defaults does. Same codes in both printers' PPDs.
-    static let epsonStandardOptions: [(String, String)] = [
-        ("EPIJ_CMat", "0"),      // Manual Settings
-        ("EPIJ_CCor", "4"),      // EPSON Standard (sRGB)
-        ("EPIJ_Gamm", "0"),      // 2.2
-    ]
-
     /// True when the queue's driver prints each job last page first (the ET-8550's PPD says
     /// DefaultOutputOrder: Reverse, and the driver ignores outputorder=normal).
     static func queuePrintsLastPageFirst(_ queue: String) -> Bool {

@@ -40,10 +40,13 @@ final class ZineState: ObservableObject {
     @Published var borderless: Bool = UserDefaults.standard.object(forKey: "zineBorderless") as? Bool ?? true {
         didSet { UserDefaults.standard.set(borderless, forKey: "zineBorderless"); rebuild() }
     }
-    /// Color by the paper profile (as photo mode), or by Epson's driver in EPSON Standard mode.
-    @Published var epsonStandard: Bool = UserDefaults.standard.bool(forKey: "zineEpsonStandard") {
-        didSet { UserDefaults.standard.set(epsonStandard, forKey: "zineEpsonStandard") }
-    }
+    /// Pages of the PDF that have color in them, from 1. Empty when the whole zine is black and white;
+    /// nil while it is being checked.
+    @Published var colorPages: [Int]?
+    /// Print with Epson's black and white photo mode. Only offered, and only used, when every page is
+    /// black and white: the driver does not make color pages gray, it prints them with wrong colors.
+    @Published var blackAndWhite = false
+    var canPrintBlackAndWhite: Bool { colorPages?.isEmpty == true }
     /// Pad to whole sheets with blank pages before the back cover.
     @Published var addBlanks = false { didSet { rebuild() } }
     /// Each copy is a full run of the zine.
@@ -71,11 +74,13 @@ final class ZineState: ObservableObject {
 
     private var app: AppState { AppState.shared }
 
-    /// Photo mode's driver settings, always in color: a zine never inherits photo mode's black and white,
-    /// which sent color pages through the driver's Black and White Photo mode.
+    /// Photo mode's driver settings, with the zine's own black and white: photo mode's black and white
+    /// never carries over, it sent color zines through the driver's Black and White Photo mode.
+    /// Toning and tone are photo mode's.
     var driverSettings: DriverSettings {
         var d = app.driverSettings
-        d.blackAndWhite = nil
+        d.blackAndWhite = blackAndWhite && canPrintBlackAndWhite
+            ? BlackAndWhite(toning: app.bwToning, tone: app.bwTone) : nil
         return d
     }
 
@@ -135,6 +140,9 @@ final class ZineState: ObservableObject {
             return
         }
         sourceURL = url
+        blackAndWhite = false
+        colorPages = nil
+        checkColor(url)
         fromSheet = 1
         toSheet = Int.max
         frontsSent = false
@@ -143,9 +151,31 @@ final class ZineState: ObservableObject {
         app.logLine("Zine: loaded \(url.lastPathComponent).")
     }
 
+    /// Looks at every page for color, off the main thread, the way photo mode checks a photo.
+    private func checkColor(_ url: URL) {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var color: [Int] = []
+            if let doc = PDFPages.open(url) {
+                for p in 1...doc.numberOfPages {
+                    let mono = autoreleasepool {
+                        doc.page(at: p).flatMap { PDFPages.renderPreview($0, maxSide: 256) }.map(MonoCheck.isMonochrome) ?? false
+                    }
+                    if !mono { color.append(p) }
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self = self, self.sourceURL == url else { return }
+                self.colorPages = color
+                if color.isEmpty { self.app.logLine("Zine: every page is black and white.") }
+            }
+        }
+    }
+
     func close() {
         generation += 1
         sourceURL = nil
+        colorPages = nil
+        blackAndWhite = false
         report = nil
         sheets = []
         imposedURL = nil
@@ -263,7 +293,7 @@ final class ZineState: ObservableObject {
         var parts = ["Media: " + (app.selectedPaper.map { Printer.mediaName($0.mediaCode) } ?? "none")]
         parts.append(d.quality.label)
         if !Printer.feeds.isEmpty { parts.append("Feed: " + d.feed.label) }
-        if epsonStandard { parts.append("EPSON Standard color") }
+        if d.blackAndWhite != nil { parts.append(Printer.blackAndWhiteName) }
         parts.append(borderless ? "borderless" : "with margins")
         return parts.joined(separator: " · ")
     }
@@ -305,15 +335,13 @@ final class ZineState: ObservableObject {
                               driver: driver, tone: Tone(),
                               // The whole pass in one job. The ET-8550 driver prints a job last page first
                               // (and ignores outputorder), so the pages are written last first for it.
-                              extraOptions: epsonStandard ? Printer.epsonStandardOptions : [],
                               batchSize: max(pages.count, 1),
-                              reverseInJob: Printer.queuePrintsLastPageFirst(app.queue),
-                              driverColor: epsonStandard)
+                              reverseInJob: Printer.queuePrintsLastPageFirst(app.queue))
         let q = app.queue
         var extra = ["zine": format.rawValue, "zinePass": "\(pass)"]
         if format.usesSignatures { extra["zineSheetsPerSignature"] = "\(sheetsPerSignature)" }
         if creepMM > 0 { extra["zineCreepMM"] = ZineValidation.fmt(creepMM) }
-        if epsonStandard { extra["zineColor"] = "epsonStandard" }
+        if driver.blackAndWhite != nil { extra["zineBlackAndWhite"] = "1" }
         let snapshot = app.currentSettings().merging(extra) { $1 }
         let thumb = sheets.first?.front
         let sheetsPrinted = pass == .fronts ? pages.count * runCopies : (pass == .testFront ? 1 : 0)

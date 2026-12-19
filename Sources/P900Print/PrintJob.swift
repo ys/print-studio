@@ -152,15 +152,11 @@ enum Spooler {
     /// Sends the PDF to CUPS with the printer's driver options baked in.
     static func submit(pdf: URL, queue: String, sheet: SheetSize, bleed: Bool,
                        mediaCode: String, copies: Int,
-                       driver: DriverSettings, title: String,
-                       extraOptions: [(String, String)] = []) throws -> String {
+                       driver: DriverSettings, title: String) throws -> String {
         if let problem = driver.problem(sheet: sheet, borderless: bleed) {
             throw PipelineError.failed(problem)
         }
-        // An extra option replaces the driver option of the same name.
-        let extraKeys = Set(extraOptions.map(\.0))
         let options = Printer.driverOptions(sheet: sheet, bleed: bleed, mediaCode: mediaCode, driver: driver)
-            .filter { !extraKeys.contains($0.0) } + extraOptions
 
         var args = ["-d", queue, "-n", String(max(1, copies)), "-t", title]
         for (k, v) in options {

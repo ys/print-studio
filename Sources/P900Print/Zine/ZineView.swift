@@ -179,15 +179,26 @@ struct ZinePanel: View {
                     }
                     section("Paper") { PaperPicker() }
                     section("Color") {
-                        Picker("Color", selection: $z.epsonStandard) {
-                            Text("Paper profile").tag(false)
-                            Text("EPSON Standard").tag(true)
+                        Picker("Color", selection: $z.blackAndWhite) {
+                            Text("Color").tag(false)
+                            Text("Black and white").tag(true)
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        note(z.epsonStandard
-                             ? "Epson's driver manages color, as when you print from Preview or Affinity with EPSON Standard. Brighter and punchier; the paper profile and intent are not used."
-                             : "The app converts with the paper profile and intent from photo mode, with the driver's color adjustment off.")
+                        .disabled(!z.canPrintBlackAndWhite)
+                        if z.sourceURL == nil {
+                            note("Black and white is offered when every page of the zine is black and white.")
+                        } else if let color = z.colorPages {
+                            if color.isEmpty {
+                                note(z.blackAndWhite
+                                     ? "\(Printer.blackAndWhiteName): the driver prints the pages with its gray inks. Toning and tone are photo mode's (\(s.bwToning.rawValue), \(s.bwTone.label.lowercased()))."
+                                     : "Every page is black and white, so \(Printer.blackAndWhiteName) is available. Color uses the paper profile and intent from photo mode.")
+                            } else {
+                                note("Color, with the paper profile and intent from photo mode. Black and white needs every page in black and white; \(ZineValidation.pageList(Set(color))) \(color.count == 1 ? "has" : "have") color.")
+                            }
+                        } else {
+                            note("Checking the pages for color…")
+                        }
                     }
                     section("Sheet") {
                         Text("A4, fed portrait")
