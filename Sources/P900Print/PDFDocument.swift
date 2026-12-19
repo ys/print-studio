@@ -214,6 +214,8 @@ struct PDFPrintJob {
     let copies: Int
     let driver: DriverSettings
     let tone: Tone
+    /// Extra CUPS options for every batch, e.g. a fixed output order.
+    var extraOptions: [(String, String)] = []
 
     struct Outcome {
         var text: String
@@ -299,7 +301,8 @@ struct PDFPrintJob {
                 progress("Sending \(label) to the printer…")
                 let r = try Spooler.submit(pdf: pdf, queue: queue, sheet: sheet, bleed: bleed,
                                            mediaCode: paper.mediaCode, copies: 1,
-                                           driver: driver, title: "\(name) \(label)")
+                                           driver: driver, title: "\(name) \(label)",
+                                           extraOptions: extraOptions)
                 // CUPS has its own copy of the file now.
                 try? FileManager.default.removeItem(at: pdf)
                 if let range = r.range(of: "request id is ") {

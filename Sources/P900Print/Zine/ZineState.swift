@@ -274,7 +274,10 @@ final class ZineState: ObservableObject {
         let job = PDFPrintJob(url: imposed, pages: pages, settings: settings, sheet: sh, paper: paper,
                               intent: app.intent, blackPoint: app.blackPoint,
                               tagWithPaperProfile: app.tagWithPaperProfile, queue: app.queue, copies: runCopies,
-                              driver: driver, tone: Tone())
+                              driver: driver, tone: Tone(),
+                              // The ET-8550 driver prints each job last page first, and the pages go out in
+                              // batches, so the sheets would come out 6–1 then 11–7. Ask for the order sent.
+                              extraOptions: [("outputorder", "normal")])
         let q = app.queue
         var extra = ["zine": format.rawValue, "zinePass": "\(pass)"]
         if format.usesSignatures { extra["zineSheetsPerSignature"] = "\(sheetsPerSignature)" }
