@@ -50,6 +50,8 @@ final class ZineState: ObservableObject {
     /// Fronts went to the printer in this session, so the backs can follow.
     @Published var frontsSent = false
     @Published var testFrontSent = false
+    /// Fronts and backs start at this sheet, to finish a run or redo part of it.
+    @Published var startSheet = 1
     @Published var busy = false
     @Published var progress: String?
     let stop = StopFlag()
@@ -113,6 +115,7 @@ final class ZineState: ObservableObject {
             return
         }
         sourceURL = url
+        startSheet = 1
         frontsSent = false
         testFrontSent = false
         addBlanks = false   // rebuilds
@@ -262,8 +265,11 @@ final class ZineState: ObservableObject {
         switch pass {
         case .testFront: pages = [1]
         case .testBack: pages = [2]
-        case .fronts: pages = PageSelection.pages(text: "", count: count, filter: .odd, reverse: false).pages ?? []
-        case .backs: pages = PageSelection.pages(text: "", count: count, filter: .even, reverse: reverseBacks).pages ?? []
+        case .fronts, .backs:
+            let first = 2 * (min(max(startSheet, 1), sheetCount) - 1) + 1
+            let all = PageSelection.pages(text: "", count: count, filter: pass == .fronts ? .odd : .even,
+                                          reverse: pass == .backs && reverseBacks).pages ?? []
+            pages = all.filter { $0 >= first }
         }
         let isTest = pass == .testFront || pass == .testBack
         let runCopies = isTest ? 1 : max(1, copies)
@@ -284,7 +290,7 @@ final class ZineState: ObservableObject {
         if creepMM > 0 { extra["zineCreepMM"] = ZineValidation.fmt(creepMM) }
         let snapshot = app.currentSettings().merging(extra) { $1 }
         let thumb = sheets.first?.front
-        let sheetsPrinted = pass == .fronts ? sheetCount * runCopies : (pass == .testFront ? 1 : 0)
+        let sheetsPrinted = pass == .fronts ? pages.count * runCopies : (pass == .testFront ? 1 : 0)
         stop.set(false)
         busy = true
         app.logLine("Zine: printing \(pass.label) of \(source.lastPathComponent) (\(pages.count) side\(pages.count == 1 ? "" : "s")\(runCopies > 1 ? ", \(runCopies) copies" : "")). \(driverLine).")

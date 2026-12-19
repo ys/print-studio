@@ -328,6 +328,14 @@ struct ZinePanel: View {
                 }
             }
             .disabled(!z.canPrint)
+            if z.sheetCount > 1 {
+                Stepper(value: $z.startSheet, in: 1...max(z.sheetCount, 1)) {
+                    Text("Start at sheet ") + Text("\(z.startSheet)").monospacedDigit()
+                        + Text(" of \(z.sheetCount)").foregroundColor(.secondary)
+                }
+                .controlSize(.small)
+                .help("Print fronts or backs from this sheet on, to finish a run or redo part of it")
+            }
             HStack(spacing: 8) {
                 Button { z.print(.fronts) } label: {
                     Text("Print fronts").font(.title3.weight(.semibold))
@@ -340,7 +348,9 @@ struct ZinePanel: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!z.canPrint || !z.frontsSent)
+                .disabled(!z.canPrint)
+                .help(z.frontsSent ? "Print the backs on the stack you turned over"
+                                   : "Print the backs, on fronts printed earlier and turned over")
             }
             .controlSize(.large)
             if z.frontsSent {
