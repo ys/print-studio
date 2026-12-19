@@ -335,6 +335,9 @@ struct ZinePanel: View {
                 }
                 .controlSize(.small)
                 .help("Print fronts or backs from this sheet on, to finish a run or redo part of it")
+                Toggle("Only this sheet", isOn: $z.onlyStartSheet)
+                    .controlSize(.small)
+                    .help("Print fronts or backs of this one sheet, to redo a sheet that went wrong")
             }
             HStack(spacing: 8) {
                 Button { z.print(.fronts) } label: {

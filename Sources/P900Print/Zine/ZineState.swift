@@ -52,6 +52,8 @@ final class ZineState: ObservableObject {
     @Published var testFrontSent = false
     /// Fronts and backs start at this sheet, to finish a run or redo part of it.
     @Published var startSheet = 1
+    /// Print only the start sheet, to redo one that went wrong.
+    @Published var onlyStartSheet = false
     @Published var busy = false
     @Published var progress: String?
     let stop = StopFlag()
@@ -116,6 +118,7 @@ final class ZineState: ObservableObject {
         }
         sourceURL = url
         startSheet = 1
+        onlyStartSheet = false
         frontsSent = false
         testFrontSent = false
         addBlanks = false   // rebuilds
@@ -269,7 +272,7 @@ final class ZineState: ObservableObject {
             let first = 2 * (min(max(startSheet, 1), sheetCount) - 1) + 1
             let all = PageSelection.pages(text: "", count: count, filter: pass == .fronts ? .odd : .even,
                                           reverse: pass == .backs && reverseBacks).pages ?? []
-            pages = all.filter { $0 >= first }
+            pages = all.filter { onlyStartSheet ? ($0 + 1) / 2 == (first + 1) / 2 : $0 >= first }
         }
         let isTest = pass == .testFront || pass == .testBack
         let runCopies = isTest ? 1 : max(1, copies)
