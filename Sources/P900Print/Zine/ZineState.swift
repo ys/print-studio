@@ -321,10 +321,10 @@ final class ZineState: ObservableObject {
                     switch pass {
                     case .testFront:
                         self.testFrontSent = true
-                        self.app.logLine("Zine: " + Self.flipInstruction(test: true))
+                        self.app.logLine("Zine: " + self.flipInstruction(test: true))
                     case .fronts:
                         self.frontsSent = true
-                        self.app.logLine("Zine: " + Self.flipInstruction(test: false))
+                        self.app.logLine("Zine: " + self.flipInstruction(test: false))
                     case .testBack, .backs:
                         break
                     }
@@ -352,8 +352,19 @@ final class ZineState: ObservableObject {
     }
 
     /// How to put the printed stack back in for the other side.
-    static func flipInstruction(test: Bool) -> String {
+    /// The back lines up when the sheet is turned over on its long edge (like a book page) for A5 turned
+    /// 180° or A6 the same way, and on its short edge (top to bottom) otherwise.
+    var flipsOnLongEdge: Bool { backTurned == format.foldAcross }
+
+    func flipInstruction(test: Bool) -> String {
+        Self.flipInstruction(test: test, longEdge: flipsOnLongEdge)
+    }
+
+    static func flipInstruction(test: Bool, longEdge: Bool = true) -> String {
         let what = test ? "the sheet out" : "the stack out without changing its order"
-        return "Take \(what), turn it over on its long edge, and load it in the same feed with the blank side where the printed side was. The edge that went in first goes in first again."
+        if longEdge {
+            return "Take \(what), turn it over left to right, like a book page, and load it in the same feed with the blank side where the printed side was. The edge that went in first goes in first again."
+        }
+        return "Take \(what), turn it over top to bottom, and load it in the same feed with the blank side where the printed side was. The edge that went in first now goes in last."
     }
 }

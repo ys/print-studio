@@ -199,9 +199,9 @@ struct ZinePanel: View {
                         .pickerStyle(.segmented)
                         Toggle("Print backs last sheet first", isOn: Binding(get: { z.reverseBacks },
                                                                              set: { z.reverseBacks = $0 }))
-                        Text(z.format.foldAcross
-                             ? "Turned 180° matches flipping the stack on its long edge. Print the test sheet to confirm. Both are saved for this paper and feed."
-                             : "Same way matches flipping the stack on its long edge for A6. Print the test sheet to confirm. Both are saved for this paper and feed.")
+                        Text(z.flipsOnLongEdge
+                             ? "\(z.backTurned ? "Turned 180°" : "Same way"): turn the stack over left to right, like a book page. Print the test sheet to confirm. Both are saved for this paper and feed."
+                             : "\(z.backTurned ? "Turned 180°" : "Same way"): turn the stack over top to bottom. Print the test sheet to confirm. Both are saved for this paper and feed.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -354,11 +354,11 @@ struct ZinePanel: View {
             }
             .controlSize(.large)
             if z.frontsSent {
-                Text(ZineState.flipInstruction(test: false))
+                Text(z.flipInstruction(test: false))
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             } else if z.testFrontSent {
-                Text(ZineState.flipInstruction(test: true))
+                Text(z.flipInstruction(test: true))
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             }
