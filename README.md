@@ -104,6 +104,35 @@ is printed.
 - Under the preview, orange notes flag low resolution (under 180 ppi) and a Fill that cuts off more than a quarter of
   the photo. Below 150 ppi, or past a quarter cut off, Print asks first (Settings > Printer)
 
+## Zine mode
+
+Build with `--zine` to add a Photo | Zine switch above the print area. Without it the app is unchanged.
+
+    ./build.sh --printer et8550 --zine
+
+`PRINT_STUDIO_ZINE=1` turns it on without a rebuild (and `0` turns it off), like `PRINT_STUDIO_PRINTER`.
+
+Zine mode prints A5 saddle-stitched zines on A4, two pages per side, folded in the middle. Paper, feed, quality,
+color and the print queue are the same settings as photo mode, and pages go through the same color conversion.
+
+**Export from Affinity:** File > Export > PDF, single pages (not spreads), A5, with 3 mm bleed. Don't print to PDF
+from the print dialog. The page count should be a multiple of 4; if it isn't, the app offers to add blank pages
+before the back cover.
+
+**Print:**
+
+1. Drop the PDF on the Zine view. The checks run at once: errors (wrong size, mixed sizes, page count) block
+   printing, warnings (no bleed, images under 240 ppi, CMYK or untagged images, fonts not embedded) don't.
+2. Check the sheets in the preview. Page numbers are on screen only.
+3. Test sheet prints the front of sheet 1. Turn it over as the app says, then Test back. If the back is upside
+   down, switch Back side between Same way and Turned 180°. It is saved per paper and feed.
+4. Print fronts. Take the stack out without changing its order, turn it over on its long edge, and load it in the
+   same feed with the blank side where the printed side was.
+5. Print backs. If the backs come out in the wrong order, turn on Print backs last sheet first.
+
+With Borderless on, pages run off the outer edges using the PDF's bleed; the fold edge never uses bleed. With it
+off, pages are scaled to fit inside the printer's margins and the bleed is ignored.
+
 ## Settings
 
 Settings (Cmd-,) holds what you set once: Papers (which profiles show and their media types), Sheet Sizes, Printer
