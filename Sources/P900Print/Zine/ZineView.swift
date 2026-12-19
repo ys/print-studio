@@ -329,15 +329,29 @@ struct ZinePanel: View {
             }
             .disabled(!z.canPrint)
             if z.sheetCount > 1 {
-                Stepper(value: $z.startSheet, in: 1...max(z.sheetCount, 1)) {
-                    Text("Start at sheet ") + Text("\(z.startSheet)").monospacedDigit()
-                        + Text(" of \(z.sheetCount)").foregroundColor(.secondary)
+                HStack(spacing: 12) {
+                    Stepper(value: Binding(get: { z.sheetRange.lowerBound },
+                                           set: { z.fromSheet = $0; if z.toSheet < $0 { z.toSheet = $0 } }),
+                            in: 1...max(z.sheetCount, 1)) {
+                        Text("Sheets ") + Text("\(z.sheetRange.lowerBound)").monospacedDigit()
+                    }
+                    Stepper(value: Binding(get: { z.sheetRange.upperBound },
+                                           set: { z.toSheet = $0; if z.fromSheet > $0 { z.fromSheet = $0 } }),
+                            in: 1...max(z.sheetCount, 1)) {
+                        Text("to ") + Text("\(z.sheetRange.upperBound)").monospacedDigit()
+                            + Text(" of \(z.sheetCount)").foregroundColor(.secondary)
+                    }
+                    if z.sheetRange != 1...max(z.sheetCount, 1) {
+                        Button("All") { z.fromSheet = 1; z.toSheet = Int.max }
+                    }
                 }
                 .controlSize(.small)
-                .help("Print fronts or backs from this sheet on, to finish a run or redo part of it")
-                Toggle("Only this sheet", isOn: $z.onlyStartSheet)
-                    .controlSize(.small)
-                    .help("Print fronts or backs of this one sheet, to redo a sheet that went wrong")
+                .help("Fronts and backs print only these sheets. Same number twice: one sheet.")
+                Text(z.reverseBacks
+                     ? "Backs print sheet \(z.sheetRange.upperBound) first, down to \(z.sheetRange.lowerBound). Fronts print \(z.sheetRange.lowerBound) first."
+                     : "Fronts and backs print sheet \(z.sheetRange.lowerBound) first, up to \(z.sheetRange.upperBound).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             HStack(spacing: 8) {
                 Button { z.print(.fronts) } label: {

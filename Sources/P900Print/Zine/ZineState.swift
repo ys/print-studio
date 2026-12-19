@@ -50,10 +50,16 @@ final class ZineState: ObservableObject {
     /// Fronts went to the printer in this session, so the backs can follow.
     @Published var frontsSent = false
     @Published var testFrontSent = false
-    /// Fronts and backs start at this sheet, to finish a run or redo part of it.
-    @Published var startSheet = 1
-    /// Print only the start sheet, to redo one that went wrong.
-    @Published var onlyStartSheet = false
+    /// Fronts and backs print sheets fromSheet through toSheet, to finish a run or redo part of it.
+    /// Backs printed last sheet first go from toSheet down to fromSheet.
+    @Published var fromSheet = 1
+    @Published var toSheet = Int.max
+    /// The range clamped to the sheets there are.
+    var sheetRange: ClosedRange<Int> {
+        let n = max(sheetCount, 1)
+        let lo = min(max(fromSheet, 1), n)
+        return lo...min(max(toSheet, lo), n)
+    }
     @Published var busy = false
     @Published var progress: String?
     let stop = StopFlag()
@@ -117,8 +123,8 @@ final class ZineState: ObservableObject {
             return
         }
         sourceURL = url
-        startSheet = 1
-        onlyStartSheet = false
+        fromSheet = 1
+        toSheet = Int.max
         frontsSent = false
         testFrontSent = false
         addBlanks = false   // rebuilds
@@ -269,10 +275,11 @@ final class ZineState: ObservableObject {
         case .testFront: pages = [1]
         case .testBack: pages = [2]
         case .fronts, .backs:
-            let first = 2 * (min(max(startSheet, 1), sheetCount) - 1) + 1
+            // Imposed page 2k-1 is the front of sheet k, 2k its back.
+            let range = sheetRange
             let all = PageSelection.pages(text: "", count: count, filter: pass == .fronts ? .odd : .even,
                                           reverse: pass == .backs && reverseBacks).pages ?? []
-            pages = all.filter { onlyStartSheet ? ($0 + 1) / 2 == (first + 1) / 2 : $0 >= first }
+            pages = all.filter { range.contains(($0 + 1) / 2) }
         }
         let isTest = pass == .testFront || pass == .testBack
         let runCopies = isTest ? 1 : max(1, copies)
