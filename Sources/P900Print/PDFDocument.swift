@@ -214,8 +214,11 @@ struct PDFPrintJob {
     let copies: Int
     let driver: DriverSettings
     let tone: Tone
-    /// Extra CUPS options for every batch, e.g. a fixed output order.
+    /// Extra CUPS options for every batch.
     var extraOptions: [(String, String)] = []
+    /// Pages per job. 1 keeps the pages in the order sent whatever the driver does: the ET-8550 driver
+    /// prints each job last page first and ignores outputorder.
+    var batchSize = PDFPrintJob.pagesPerBatch
 
     struct Outcome {
         var text: String
@@ -243,7 +246,7 @@ struct PDFPrintJob {
             var i = 0
             while i < list.count {
                 if shouldStop() { stopped = true; break outer }
-                let chunk = Array(list[i..<min(i + Self.pagesPerBatch, list.count)])
+                let chunk = Array(list[i..<min(i + max(1, batchSize), list.count)])
                 i += chunk.count
                 let writer = try MultiPagePDF(title: "\(name) p\(chunk.first!)-\(chunk.last!)")
                 var bleed = false

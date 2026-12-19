@@ -281,9 +281,9 @@ final class ZineState: ObservableObject {
                               intent: app.intent, blackPoint: app.blackPoint,
                               tagWithPaperProfile: app.tagWithPaperProfile, queue: app.queue, copies: runCopies,
                               driver: driver, tone: Tone(),
-                              // The ET-8550 driver prints each job last page first, and the pages go out in
-                              // batches, so the sheets would come out 6–1 then 11–7. Ask for the order sent.
-                              extraOptions: [("outputorder", "normal")])
+                              // One sheet per job. The ET-8550 driver prints each job last page first and
+                              // ignores outputorder, so batches of 6 came out 6–1 then 11–7.
+                              batchSize: 1)
         let q = app.queue
         var extra = ["zine": format.rawValue, "zinePass": "\(pass)"]
         if format.usesSignatures { extra["zineSheetsPerSignature"] = "\(sheetsPerSignature)" }
