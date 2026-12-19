@@ -449,14 +449,15 @@ final class PrintStats: ObservableObject {
     func recordPDF(url: URL, paper: PaperPreset, sheet: SheetSize,
                    layout: LayoutResult?, pagesSent: Int, jobIDs: [String],
                    coverage: Double, mode: String, thumbnail: NSImage?,
-                   settings: [String: String]) {
+                   settings: [String: String], sheets: Int? = nil) {
         guard pagesSent > 0 else { return }
         let area = layout.map { Double($0.rect.width * $0.rect.height) / 5184.0 } ?? 0
+        // A zine counts each sheet as a print; other PDFs are one print of all their pages.
         var rec = PrintRecord(date: Date(),
                               title: url.displayName,
                               paper: paper.name, mediaCode: paper.mediaCode,
-                              sheetID: sheet.id, mode: mode, copies: 1,
-                              areaSqIn: area * Double(pagesSent), coverage: coverage,
+                              sheetID: sheet.id, mode: mode, copies: sheets ?? 1,
+                              areaSqIn: sheets == nil ? area * Double(pagesSent) : area, coverage: coverage,
                               jobID: jobIDs.first ?? "",
                               blackInk: Ink.blackInk(forMedia: paper.mediaCode))
         rec.settings = settings

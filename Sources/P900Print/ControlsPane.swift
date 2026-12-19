@@ -4,6 +4,48 @@ import UniformTypeIdentifiers
 
 // MARK: - Controls
 
+/// The paper menu, Edit… and the printer media it is paired with. Shared by photo and zine mode.
+struct PaperPicker: View {
+    @EnvironmentObject var s: AppState
+
+    var body: some View {
+        HStack {
+            Picker("Paper", selection: $s.paperID) {
+                ForEach(s.visiblePapers) { p in
+                    Text(p.name).tag(p.id)
+                }
+            }
+            .labelsHidden()
+            SettingsButton(title: "Edit…", tab: .papers)
+                .help("Choose which papers are listed and pair each with a printer media type")
+        }
+        if let p = s.selectedPaper {
+            Text("Printer media: \(Printer.mediaName(p.mediaCode))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Where the paper is loaded (ET-8550), remembered per paper. Nothing on printers with one feed.
+struct FeedPicker: View {
+    @EnvironmentObject var s: AppState
+
+    var body: some View {
+        if !Printer.feeds.isEmpty {
+            Picker("Feed", selection: Binding(get: { s.feed }, set: { s.feed = $0 })) {
+                ForEach(Printer.feeds) { f in
+                    Text(f.label).tag(f)
+                }
+            }
+            .pickerStyle(.menu)
+            Text(s.feed.note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 /// The settings scroll; the print button, copies and quality stay pinned below them so the main action is
 /// always on screen, whatever the window height.
 struct ControlsPane: View {
@@ -45,23 +87,7 @@ struct ControlsPane: View {
     // MARK: sections
 
     private var paperSection: some View {
-        section("Paper") {
-            HStack {
-                Picker("Paper", selection: $s.paperID) {
-                    ForEach(s.visiblePapers) { p in
-                        Text(p.name).tag(p.id)
-                    }
-                }
-                .labelsHidden()
-                SettingsButton(title: "Edit…", tab: .papers)
-                    .help("Choose which papers are listed and pair each with a printer media type")
-            }
-            if let p = s.selectedPaper {
-                Text("Printer media: \(Printer.mediaName(p.mediaCode))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
+        section("Paper") { PaperPicker() }
     }
 
     private var sheetSection: some View {
@@ -93,17 +119,7 @@ struct ControlsPane: View {
                 SettingsButton(title: "Sizes…", tab: .sheets)
                     .help("Choose which sheet sizes are listed")
             }
-            if !Printer.feeds.isEmpty {
-                Picker("Feed", selection: Binding(get: { s.feed }, set: { s.feed = $0 })) {
-                    ForEach(Printer.feeds) { f in
-                        Text(f.label).tag(f)
-                    }
-                }
-                .pickerStyle(.menu)
-                Text(s.feed.note)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            FeedPicker()
             if let problem = s.feedProblem {
                 note(problem, color: s.palette.warning)
             } else if s.layout?.autoBorderless == true {
