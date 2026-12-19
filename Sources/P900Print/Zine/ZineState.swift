@@ -71,6 +71,14 @@ final class ZineState: ObservableObject {
 
     private var app: AppState { AppState.shared }
 
+    /// Photo mode's driver settings, always in color: a zine never inherits photo mode's black and white,
+    /// which sent color pages through the driver's Black and White Photo mode.
+    var driverSettings: DriverSettings {
+        var d = app.driverSettings
+        d.blackAndWhite = nil
+        return d
+    }
+
     var sheet: SheetSize? { SheetSize.all.first { $0.id == format.sheetID } }
 
     // MARK: Per paper and feed
@@ -151,7 +159,7 @@ final class ZineState: ObservableObject {
         guard let sh = sheet else { return nil }
         return ZineSheetGeometry.make(format: format, paper: CGSize(width: sh.paperW, height: sh.paperH),
                                       margin: sh.margin, extra: Printer.borderlessExtra,
-                                      bottomMargin: app.driverSettings.bottomMargin,
+                                      bottomMargin: driverSettings.bottomMargin,
                                       borderless: borderless, backTurned: backTurned)
     }
 
@@ -246,17 +254,16 @@ final class ZineState: ObservableObject {
     /// Why the sheet, feed and borderless setting can't print together, or nil.
     var problem: String? {
         guard let sh = sheet else { return "This printer has no \(format.sheetID.uppercased()) size." }
-        return app.driverSettings.problem(sheet: sh, borderless: borderless)
+        return driverSettings.problem(sheet: sh, borderless: borderless)
     }
 
     /// "Media: Premium Glossy · Best · Rear feeder · borderless"
     var driverLine: String {
-        let d = app.driverSettings
+        let d = driverSettings
         var parts = ["Media: " + (app.selectedPaper.map { Printer.mediaName($0.mediaCode) } ?? "none")]
         parts.append(d.quality.label)
         if !Printer.feeds.isEmpty { parts.append("Feed: " + d.feed.label) }
-        if d.blackAndWhite != nil { parts.append(Printer.blackAndWhiteName) }
-        else if epsonStandard { parts.append("EPSON Standard color") }
+        if epsonStandard { parts.append("EPSON Standard color") }
         parts.append(borderless ? "borderless" : "with margins")
         return parts.joined(separator: " · ")
     }
@@ -288,7 +295,7 @@ final class ZineState: ObservableObject {
         }
         let isTest = pass == .testFront || pass == .testBack
         let runCopies = isTest ? 1 : max(1, copies)
-        let driver = app.driverSettings
+        let driver = driverSettings
         let settings = LayoutSettings(mode: borderless ? .bleed : .fit, orientation: .portrait, border: 0,
                                       customScale: 1, hAlign: .center, vAlign: .middle, half: .top,
                                       cropMarks: false, halfSize: 0, bottomMargin: driver.bottomMargin)
@@ -298,10 +305,10 @@ final class ZineState: ObservableObject {
                               driver: driver, tone: Tone(),
                               // The whole pass in one job. The ET-8550 driver prints a job last page first
                               // (and ignores outputorder), so the pages are written last first for it.
-                              extraOptions: epsonStandard && driver.blackAndWhite == nil ? Printer.epsonStandardOptions : [],
+                              extraOptions: epsonStandard ? Printer.epsonStandardOptions : [],
                               batchSize: max(pages.count, 1),
                               reverseInJob: Printer.queuePrintsLastPageFirst(app.queue),
-                              driverColor: epsonStandard && driver.blackAndWhite == nil)
+                              driverColor: epsonStandard)
         let q = app.queue
         var extra = ["zine": format.rawValue, "zinePass": "\(pass)"]
         if format.usesSignatures { extra["zineSheetsPerSignature"] = "\(sheetsPerSignature)" }

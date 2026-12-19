@@ -373,4 +373,20 @@ final class ZineImpositionTests: XCTestCase {
             }
         }
     }
+
+    func testZineNeverPrintsInBlackAndWhite() throws {
+        // Photo mode's black and white sent color zine pages through Black and White Photo (EPIJ_Ink_=3).
+        let app = AppState.shared
+        let was = app.blackAndWhite
+        defer { app.blackAndWhite = was }
+        app.blackAndWhite = true
+        XCTAssertNotNil(app.driverSettings.blackAndWhite, "photo mode is in black and white")
+        let d = ZineState.shared.driverSettings
+        XCTAssertNil(d.blackAndWhite)
+        let sheet = try XCTUnwrap(SheetSize.all.first { $0.id == "a4" })
+        let options = Dictionary(Printer.driverOptions(sheet: sheet, bleed: true, mediaCode: "2", driver: d),
+                                 uniquingKeysWith: { $1 })
+        if let ink = options["EPIJ_Ink_"] { XCTAssertEqual(ink, "1") }
+        XCTAssertNil(options["EPIJ_MoGm"])
+    }
 }
