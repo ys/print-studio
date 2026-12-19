@@ -364,4 +364,13 @@ final class ZineImpositionTests: XCTestCase {
         XCTAssertFalse(Printer.ppdPrintsLastPageFirst("*DefaultOutputOrder: Normal\n"))
         XCTAssertFalse(Printer.ppdPrintsLastPageFirst("*PPD-Adobe: \"4.3\"\n"))
     }
+
+    func testEpsonStandardOptionsExistInBothDrivers() throws {
+        for printer in [PrinterModel.p900, .et8550] {
+            let ppd = try PPD(ppdURL(printer))
+            for (k, v) in Printer.epsonStandardOptions {
+                XCTAssertTrue(ppd.options[k]?.contains(v) == true, "\(printer) \(k)=\(v)")
+            }
+        }
+    }
 }

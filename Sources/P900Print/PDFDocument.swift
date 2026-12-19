@@ -221,6 +221,9 @@ struct PDFPrintJob {
     /// Write each job's pages last first, for a driver that prints a job last page first, so the
     /// sheets still come out in the order of `pages`.
     var reverseInJob = false
+    /// Leave color to the driver (EPSON Standard): pages go out as sRGB, without the paper conversion.
+    /// The caller adds Printer.epsonStandardOptions to extraOptions.
+    var driverColor = false
 
     struct Outcome {
         var text: String
@@ -269,8 +272,11 @@ struct PDFPrintJob {
                     let tw = max(16, Int((Double(lay.rect.width) / 72 * Printer.targetPPI).rounded()))
                     let th = max(16, Int((Double(lay.rect.height) / 72 * Printer.targetPPI).rounded()))
                     progress("Page \(p): converting (\(done + 1) of \(total))…")
-                    let converted = try autoreleasepool {
-                        try ColorPipeline.convertPDFPage(page, targetW: tw, targetH: th,
+                    let converted = try autoreleasepool { () -> (image: CGImage, notes: [String]) in
+                        if driverColor {
+                            return (try ColorPipeline.renderPDFPageForDriver(page, targetW: tw, targetH: th), [])
+                        }
+                        return try ColorPipeline.convertPDFPage(page, targetW: tw, targetH: th,
                                                          paperProfile: try ColorPipeline.target(paper: paper, driver: driver),
                                                          intent: driver.blackAndWhite != nil ? .relative : intent,
                                                          blackPoint: driver.blackAndWhite != nil ? true : blackPoint,
@@ -323,7 +329,8 @@ struct PDFPrintJob {
 
         if !dryRun {
             var summary = "Sent \(sent) of \(total) page\(total == 1 ? "" : "s") from \(name) to \(queue)"
-            summary += ". " + ColorPipeline.describe(paper: paper, intent: intent, blackPoint: blackPoint, driver: driver)
+            summary += ". " + (driverColor ? "Color by the Epson driver (EPSON Standard), no paper profile."
+                                           : ColorPipeline.describe(paper: paper, intent: intent, blackPoint: blackPoint, driver: driver))
             lines.insert(summary, at: 0)
             if stopped {
                 lines.append("Stopped. Pages already sent will still print; use Cancel all jobs to stop those too.")

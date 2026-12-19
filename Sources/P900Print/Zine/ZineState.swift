@@ -40,6 +40,10 @@ final class ZineState: ObservableObject {
     @Published var borderless: Bool = UserDefaults.standard.object(forKey: "zineBorderless") as? Bool ?? true {
         didSet { UserDefaults.standard.set(borderless, forKey: "zineBorderless"); rebuild() }
     }
+    /// Color by the paper profile (as photo mode), or by Epson's driver in EPSON Standard mode.
+    @Published var epsonStandard: Bool = UserDefaults.standard.bool(forKey: "zineEpsonStandard") {
+        didSet { UserDefaults.standard.set(epsonStandard, forKey: "zineEpsonStandard") }
+    }
     /// Pad to whole sheets with blank pages before the back cover.
     @Published var addBlanks = false { didSet { rebuild() } }
     /// Each copy is a full run of the zine.
@@ -252,6 +256,7 @@ final class ZineState: ObservableObject {
         parts.append(d.quality.label)
         if !Printer.feeds.isEmpty { parts.append("Feed: " + d.feed.label) }
         if d.blackAndWhite != nil { parts.append(Printer.blackAndWhiteName) }
+        else if epsonStandard { parts.append("EPSON Standard color") }
         parts.append(borderless ? "borderless" : "with margins")
         return parts.joined(separator: " · ")
     }
@@ -293,12 +298,15 @@ final class ZineState: ObservableObject {
                               driver: driver, tone: Tone(),
                               // The whole pass in one job. The ET-8550 driver prints a job last page first
                               // (and ignores outputorder), so the pages are written last first for it.
+                              extraOptions: epsonStandard && driver.blackAndWhite == nil ? Printer.epsonStandardOptions : [],
                               batchSize: max(pages.count, 1),
-                              reverseInJob: Printer.queuePrintsLastPageFirst(app.queue))
+                              reverseInJob: Printer.queuePrintsLastPageFirst(app.queue),
+                              driverColor: epsonStandard && driver.blackAndWhite == nil)
         let q = app.queue
         var extra = ["zine": format.rawValue, "zinePass": "\(pass)"]
         if format.usesSignatures { extra["zineSheetsPerSignature"] = "\(sheetsPerSignature)" }
         if creepMM > 0 { extra["zineCreepMM"] = ZineValidation.fmt(creepMM) }
+        if epsonStandard { extra["zineColor"] = "epsonStandard" }
         let snapshot = app.currentSettings().merging(extra) { $1 }
         let thumb = sheets.first?.front
         let sheetsPrinted = pass == .fronts ? pages.count * runCopies : (pass == .testFront ? 1 : 0)

@@ -178,6 +178,20 @@ struct ZinePanel: View {
                         formatOptions
                     }
                     section("Paper") { PaperPicker() }
+                    section("Color") {
+                        Picker("Color", selection: $z.epsonStandard) {
+                            Text("Paper profile").tag(false)
+                            Text("EPSON Standard").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        note(z.epsonStandard
+                             ? "Epson's driver manages color, as when you print from Preview or Affinity with EPSON Standard. Brighter and punchier; the paper profile and intent are not used."
+                             : "The app converts with the paper profile and intent from photo mode, with the driver's color adjustment off.")
+                        if s.driverSettings.blackAndWhite != nil {
+                            warning("\(Printer.blackAndWhiteName) is on in photo mode, so the zine prints in black and white.")
+                        }
+                    }
                     section("Sheet") {
                         Text("A4, fed portrait")
                             .font(.callout)

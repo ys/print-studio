@@ -157,7 +157,10 @@ enum Spooler {
         if let problem = driver.problem(sheet: sheet, borderless: bleed) {
             throw PipelineError.failed(problem)
         }
-        let options = Printer.driverOptions(sheet: sheet, bleed: bleed, mediaCode: mediaCode, driver: driver) + extraOptions
+        // An extra option replaces the driver option of the same name.
+        let extraKeys = Set(extraOptions.map(\.0))
+        let options = Printer.driverOptions(sheet: sheet, bleed: bleed, mediaCode: mediaCode, driver: driver)
+            .filter { !extraKeys.contains($0.0) } + extraOptions
 
         var args = ["-d", queue, "-n", String(max(1, copies)), "-t", title]
         for (k, v) in options {

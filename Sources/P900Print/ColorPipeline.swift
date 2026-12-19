@@ -86,6 +86,22 @@ enum ColorPipeline {
         }
     }
 
+    /// Draws a PDF page into sRGB for a driver that manages color itself (EPSON Standard). No paper
+    /// conversion; the result is untagged so macOS passes the sRGB values to the driver unchanged.
+    static func renderPDFPageForDriver(_ page: CGPDFPage, targetW: Int, targetH: Int) throws -> CGImage {
+        guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: targetW, height: targetH, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw PipelineError.failed("Could not allocate the image buffer (\(targetW) x \(targetH)).")
+        }
+        ctx.interpolationQuality = .high
+        PDFPages.draw(page, in: ctx, width: targetW, height: targetH)
+        guard let img = ctx.makeImage(), let device = img.copy(colorSpace: CGColorSpaceCreateDeviceRGB()) else {
+            throw PipelineError.failed("Could not build the page image.")
+        }
+        return device
+    }
+
     /// Draws a PDF page into Adobe RGB, then converts it to the paper profile.
     static func convertPDFPage(_ page: CGPDFPage,
                                targetW: Int,
