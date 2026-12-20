@@ -11,6 +11,8 @@ struct ZineSheetPreview: Identifiable {
     /// The signature and the sheet's place in it, for zines sewn in signatures.
     var signature = 1
     var nest = 0
+    /// The zine's own sheets printed on this one (A6 cut and stacked), from 1.
+    var carries: [Int] = []
     var front: NSImage?
     var back: NSImage?
     var frontLabels: [Label]
@@ -226,9 +228,11 @@ final class ZineState: ObservableObject {
     private static func previews(imposed: URL, job: ZineJob) -> [ZineSheetPreview] {
         guard let doc = PDFPages.open(imposed) else { return [] }
         let area = job.geometry.area.size
-        func labels(_ side: ZineSide, back: Bool) -> [ZineSheetPreview.Label] {
-            (0..<job.format.copiesPerSheet).flatMap { copy in
-                ZineSlot.allCases.map { slot in
+        func labels(_ halves: [ZineSheet?], back: Bool) -> [ZineSheetPreview.Label] {
+            halves.enumerated().flatMap { copy, half -> [ZineSheetPreview.Label] in
+                guard let sheet = half else { return [] }
+                let side = back ? sheet.back : sheet.front
+                return ZineSlot.allCases.map { slot in
                     let pos = slot == .left ? side.left : side.right
                     let r = job.geometry.placement(slot, back: back, bleed: .none, copy: copy).trim
                     let text = job.sourcePage(pos).map(String.init) ?? "blank"
@@ -238,13 +242,18 @@ final class ZineState: ObservableObject {
                 }
             }
         }
-        return job.sheets.enumerated().map { i, s in
+        let all = job.sheets
+        return job.printSheets.enumerated().map { i, halves in
             func img(_ n: Int) -> NSImage? {
                 doc.page(at: n).flatMap { PDFPages.renderPreview($0, maxSide: 700) }.map { NSImage(cgImage: $0, size: .zero) }
             }
-            return ZineSheetPreview(index: i + 1, signature: s.signature, nest: s.nest,
+            let s = halves.first.flatMap { $0 } ?? all[0]
+            // The zine's sheets on this one, from 1, for cut and stacked.
+            let carried = job.format == .a6Single
+                ? halves.compactMap { h in h.flatMap { x in all.firstIndex(of: x).map { $0 + 1 } } } : []
+            return ZineSheetPreview(index: i + 1, signature: s.signature, nest: s.nest, carries: carried,
                                     front: img(2 * i + 1), back: img(2 * i + 2),
-                                    frontLabels: labels(s.front, back: false), backLabels: labels(s.back, back: true))
+                                    frontLabels: labels(halves, back: false), backLabels: labels(halves, back: true))
         }
     }
 

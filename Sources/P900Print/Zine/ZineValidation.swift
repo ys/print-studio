@@ -160,12 +160,15 @@ enum ZineValidation {
         }
 
         if !r.hasErrors {
-            let sheets = padded / format.pagesPerSheet
+            let sheets = ZineImposition.printSheets(ZineImposition.sheets(pageCount: padded, format: format,
+                                                                          sheetsPerSignature: sheetsPerSignature),
+                                                    format: format).count
             var line = "\(n) pages \(format.pageName)\(r.scale < 0.99 ? " (scaled to \(Int((r.scale * 100).rounded()))%)" : ""), \(sheets) sheet\(sheets == 1 ? "" : "s")"
             if format.usesSignatures {
                 line += " " + signatureSummary(sheets: sheets, perSignature: sheetsPerSignature)
             }
             if format.copiesPerSheet > 1 { line += ", \(format.copiesPerSheet) zines per run" }
+            if format == .a6Single { line += ", 2 zine sheets on each" }
             if r.bleedMM >= 0.25 { line += ", \(fmt(r.bleedMM)) mm bleed" }
             r.checks.insert(ZineCheck(level: .ok, kind: .summary, message: line + "."), at: 0)
         }

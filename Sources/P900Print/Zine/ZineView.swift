@@ -95,6 +95,8 @@ struct ZineSheetsPane: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(z.format.usesSignatures
                                      ? "Sheet \(sheet.index) · signature \(sheet.signature)\(sheet.nest == 0 ? ", outside sheet" : "")"
+                                     : !sheet.carries.isEmpty
+                                     ? "Sheet \(sheet.index) · zine sheet\(sheet.carries.count == 1 ? "" : "s") \(sheet.carries.map(String.init).joined(separator: " and "))"
                                      : "Sheet \(sheet.index)")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
@@ -238,6 +240,9 @@ struct ZinePanel: View {
                     + Text(" (\(z.sheetsPerSignature * 4) pages)").foregroundColor(.secondary)
             }
             note("Each signature folds on its own. Stack them in order and sew through the folds. The last one takes the sheets left over.")
+        }
+        if z.format == .a6Single {
+            note("Two sheets of the zine on each A4. Cut the whole stack along the solid line, put the top pile on the bottom pile, fold each sheet on the dashed line and nest them, sheet 1 outside.")
         }
         if z.format == .a6TwoUp {
             note("Each sheet carries the zine twice. Cut along the solid line, then fold each half on the dashed line.")

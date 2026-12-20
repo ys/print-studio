@@ -88,9 +88,13 @@ struct ZineJob {
     /// Creep compensation at the centre sheet of each signature, points.
     var creep: Double = 0
 
+    /// The zine's own sheets, folded and nested.
     var sheets: [ZineSheet] {
         ZineImposition.sheets(pageCount: padding.count, format: format, sheetsPerSignature: sheetsPerSignature)
     }
+
+    /// The printed sheets: the zine sheet on each half.
+    var printSheets: [[ZineSheet?]] { ZineImposition.printSheets(sheets, format: format) }
 
     /// The PDF page drawn in a slot, or nil when the slot is blank.
     func sourcePage(_ position: Int) -> Int? {
@@ -109,11 +113,13 @@ enum ZineBuilder {
         guard let ctx = CGContext(url as CFURL, mediaBox: &media, nil) else {
             throw PipelineError.failed("Could not create the imposed PDF.")
         }
-        let sheets = job.sheets
-        for sheet in sheets {
-            for (side, back) in [(sheet.front, false), (sheet.back, true)] {
+        let sheets = job.printSheets
+        for halves in sheets {
+            for back in [false, true] {
                 ctx.beginPDFPage(nil)
-                for copy in 0..<job.format.copiesPerSheet {
+                for (copy, half) in halves.enumerated() {
+                    guard let sheet = half else { continue }
+                    let side = back ? sheet.back : sheet.front
                     for slot in ZineSlot.allCases {
                         let position = slot == .left ? side.left : side.right
                         guard let n = job.sourcePage(position), let page = source.page(at: n) else { continue }

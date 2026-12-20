@@ -332,6 +332,31 @@ final class ZineImpositionTests: XCTestCase {
         XCTAssertTrue(r.checks.first?.message.contains("2 zines per run") == true)
     }
 
+    func testA6CutAndStackedPairsSheetsForOneZine() {
+        let pairs = { (n: Int) -> [[Int?]] in
+            let sheets = ZineImposition.sheets(pageCount: n, format: .a6Single)
+            return ZineImposition.printSheets(sheets, format: .a6Single).map { $0.map { h in h.flatMap { sheets.firstIndex(of: $0) } } }
+        }
+        // 16 pages: 4 zine sheets on 2 A4; cut, top pile on bottom pile gives 0, 1, 2, 3.
+        XCTAssertEqual(pairs(16), [[0, 2], [1, 3]])
+        // 12 pages: 3 zine sheets, the bottom of the last A4 is empty.
+        XCTAssertEqual(pairs(12), [[0, 2], [1, nil]])
+        XCTAssertEqual(pairs(44).count, 6)
+    }
+
+    func testA6CutAndStackedImposedPDF() throws {
+        let src = try makeZinePDF(pages: 12, sizeMM: CGSize(width: 111, height: 154), trimBleedMM: 3)
+        defer { try? FileManager.default.removeItem(at: src) }
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("zine-a6s-\(UUID().uuidString.prefix(8)).pdf")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let job = ZineJob(format: .a6Single, geometry: a6(), padding: ZineImposition.padding(sourcePages: 12, format: .a6Single))
+        XCTAssertEqual(try ZineBuilder.build(source: CGPDFDocument(src as CFURL)!, job: job, to: out), 2)
+        XCTAssertEqual(CGPDFDocument(out as CFURL)?.numberOfPages, 4)
+        let r = ZineValidation.validate(url: src, format: .a6Single, borderless: true)
+        XCTAssertFalse(r.hasErrors, "\(r.errors)")
+        XCTAssertTrue(r.checks.first?.message.contains("2 sheets") == true, "\(r.checks.first?.message ?? "")")
+    }
+
     func testBleedBoxKeepsPrinterMarksOut() throws {
         // A page with 3 mm bleed and 10 mm more for crop marks: bleed stops at the BleedBox.
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("zine-marks-\(UUID().uuidString.prefix(8)).pdf")

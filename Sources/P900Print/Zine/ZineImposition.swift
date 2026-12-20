@@ -18,6 +18,9 @@ enum ZineFormat: String, CaseIterable, Identifiable {
     case a5Signatures
     /// The A6 spread twice on each A4, cut in half after printing: two zines per run.
     case a6TwoUp
+    /// One A6 zine, two of its sheets on each A4 (one above the other). The printed stack is cut in half,
+    /// the top pile goes on the bottom pile, and the sheets nest as one saddle-stitched booklet.
+    case a6Single
 
     var id: String { rawValue }
     var label: String {
@@ -25,13 +28,14 @@ enum ZineFormat: String, CaseIterable, Identifiable {
         case .a5Saddle: return "A5 saddle-stitched on A4"
         case .a5Signatures: return "A5 sewn in signatures on A4"
         case .a6TwoUp: return "A6, two per A4"
+        case .a6Single: return "A6, one zine, cut and stacked"
         }
     }
     /// The page size the PDF must have (finished size, without bleed), mm, portrait.
     var pageMM: CGSize {
         switch self {
         case .a5Saddle, .a5Signatures: return CGSize(width: 148, height: 210)
-        case .a6TwoUp: return CGSize(width: 105, height: 148)
+        case .a6TwoUp, .a6Single: return CGSize(width: 105, height: 148)
         }
     }
     /// Finished sizes looked for inside an even bleed when the PDF has no TrimBox: the format's, then
@@ -55,7 +59,7 @@ enum ZineFormat: String, CaseIterable, Identifiable {
     var pageName: String {
         switch self {
         case .a5Saddle, .a5Signatures: return "A5"
-        case .a6TwoUp: return "A6"
+        case .a6TwoUp, .a6Single: return "A6"
         }
     }
     /// The sheet it prints on (a SheetSize id), fed portrait.
@@ -66,9 +70,11 @@ enum ZineFormat: String, CaseIterable, Identifiable {
     var pagesPerSheet: Int { 4 }
     /// Copies of the zine each sheet makes.
     var copiesPerSheet: Int { self == .a6TwoUp ? 2 : 1 }
+    /// Halves of the A4 that each carry a sheet of the zine: two for A6, one for A5.
+    var halvesPerSheet: Int { foldAcross ? 1 : 2 }
     /// The spread lies across the sheet with the fold across its middle (A5), or upright with the fold
     /// down the middle and a cut across it (A6).
-    var foldAcross: Bool { self != .a6TwoUp }
+    var foldAcross: Bool { self != .a6TwoUp && self != .a6Single }
     var usesSignatures: Bool { self == .a5Signatures }
 
     var pageSize: CGSize {
@@ -159,8 +165,22 @@ enum ZineImposition {
 
     static func sheets(pageCount n: Int, format: ZineFormat, sheetsPerSignature: Int = 4) -> [ZineSheet] {
         switch format {
-        case .a5Saddle, .a6TwoUp: return saddleStitch(pageCount: n)
+        case .a5Saddle, .a6TwoUp, .a6Single: return saddleStitch(pageCount: n)
         case .a5Signatures: return signatures(pageCount: n, sheetsPerSignature: sheetsPerSignature)
+        }
+    }
+
+    /// What each printed sheet carries, per half (top first; A5 has one). A6 two per A4 has the same
+    /// zine sheet on both halves. A6 cut and stacked has zine sheet k on top and k + half the count below,
+    /// so cutting the stack and putting the top pile on the bottom one gives the zine's sheets in order.
+    /// With an odd count the bottom of the last sheet is empty (nil).
+    static func printSheets(_ sheets: [ZineSheet], format: ZineFormat) -> [[ZineSheet?]] {
+        switch format {
+        case .a5Saddle, .a5Signatures: return sheets.map { [$0] }
+        case .a6TwoUp: return sheets.map { [$0, $0] }
+        case .a6Single:
+            let half = (sheets.count + 1) / 2
+            return (0..<half).map { k in [sheets[k], k + half < sheets.count ? sheets[k + half] : nil] }
         }
     }
 }

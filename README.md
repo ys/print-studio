@@ -154,6 +154,10 @@ works too: the app uses its TrimBox and BleedBox, so the marks never print.
   signature takes the sheets left over. The preview names the signature and outside sheet of each.
 - A6, two per A4: each sheet carries the same A6 spread twice, one above the other. Cut along the middle, then
   fold each half. Each run makes two zines.
+- A6, one zine, cut and stacked: two sheets of the same zine on each A4, one above the other, so a 44-page zine
+  takes 6 A4 sheets instead of 11. Cut the whole printed stack along the middle, put the top pile on the bottom
+  pile, fold each sheet and nest them, sheet 1 outside. With an odd number of zine sheets, the bottom half of the
+  last A4 is left empty.
 
 Pages larger than the format with the same proportions are scaled down to it: an A5 PDF prints as an A6 zine at
 71%, its bleed shrinking with it. Smaller pages, or pages with other proportions, are refused.
