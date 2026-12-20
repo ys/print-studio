@@ -394,11 +394,14 @@ struct PaperPreset: Identifiable, Hashable {
     var url: URL
     var mediaCode: String
     var hidden: Bool
+    /// Zine mode keeps its own list: a paper can be shown for zines and hidden for prints, or the other way.
+    var hiddenInZine: Bool = false
 }
 
 struct PaperOverride: Codable {
     var mediaCode: String?
     var hidden: Bool?
+    var hiddenInZine: Bool?  // zine mode's list; until set, it follows `hidden`
     var frontFeed: Bool?     // feed through the front "Thick" path instead of the top sheet feeder
     var overcoat: Bool?      // Black Enhance Overcoat
     var glossSmooth: Bool?   // Gloss Smoothing
@@ -636,12 +639,14 @@ enum PaperCatalog {
         for url in ProfileScanner.printerProfiles() {
             let file = url.lastPathComponent
             let o = overrides[file]
+            let hidden = o?.hidden ?? guessHidden(for: file)
             presets.append(PaperPreset(
                 id: file,
                 name: displayName(for: file),
                 url: url,
                 mediaCode: o?.mediaCode ?? guessMedia(for: file),
-                hidden: o?.hidden ?? guessHidden(for: file)
+                hidden: hidden,
+                hiddenInZine: o?.hiddenInZine ?? hidden
             ))
         }
         return labelDuplicates(presets)

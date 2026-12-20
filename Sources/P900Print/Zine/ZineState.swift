@@ -23,7 +23,7 @@ final class ZineState: ObservableObject {
     static let shared = ZineState()
 
     /// Photo | Zine. Only ever true when the app was built with --zine.
-    @Published var active = false
+    @Published var active = false { didSet { app.zinePapers = active } }
     @Published var sourceURL: URL?
     @Published var report: ZineReport?
     @Published var format: ZineFormat = ZineFormat(rawValue: UserDefaults.standard.string(forKey: "zineFormat") ?? "") ?? .a5Saddle {

@@ -82,13 +82,33 @@ struct PapersList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Printer profiles found in your ColorSync folders. Untick the ones you never use, and check that each one is paired with the right printer media type.")
+            Text(AppConfig.zine
+                 ? "Printer profiles found in your ColorSync folders. Prints and zines each have their own list: tick the papers you use for each, and check that each one is paired with the right printer media type."
+                 : "Printer profiles found in your ColorSync folders. Untick the ones you never use, and check that each one is paired with the right printer media type.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if AppConfig.zine {
+                HStack(spacing: 0) {
+                    Text("Prints").frame(width: 44)
+                    Text("Zines").frame(width: 44)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 8)
+            }
             List(s.papers) { p in
                 HStack {
-                    Toggle("Show \(p.name)", isOn: Binding(get: { !p.hidden }, set: { s.setHidden(p.id, !$0) }))
+                    Toggle(AppConfig.zine ? "Show \(p.name) for prints" : "Show \(p.name)",
+                           isOn: Binding(get: { !p.hidden }, set: { s.setHidden(p.id, !$0) }))
                         .labelsHidden()
+                        .frame(width: AppConfig.zine ? 36 : nil)
+                    if AppConfig.zine {
+                        Toggle("Show \(p.name) for zines",
+                               isOn: Binding(get: { !p.hiddenInZine }, set: { s.setHiddenInZine(p.id, !$0) }))
+                            .labelsHidden()
+                            .frame(width: 36)
+                    }
                     Text(p.name)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Picker("Media type for \(p.name)", selection: Binding(get: { p.mediaCode }, set: { s.setMedia(p.id, $0) })) {

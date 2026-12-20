@@ -114,6 +114,8 @@ Build with `--zine` to add a Photo | Zine switch above the print area. Without i
 
 Zine mode prints A5 saddle-stitched zines on A4, two pages per side, folded in the middle. Paper, feed, quality,
 color and the print queue are the same settings as photo mode, and pages go through the same color conversion.
+Prints and zines each have their own paper list (Settings > Papers, Prints and Zines columns), and each mode
+remembers the paper last picked in it. Until a paper's Zines box is changed, it follows the Prints box.
 
 **Export from Affinity:** File > Export > PDF, single pages (not spreads), A5, with 3 mm bleed. Don't print to PDF
 from the print dialog. The page count should be a multiple of 4; if it isn't, the app offers to add blank pages

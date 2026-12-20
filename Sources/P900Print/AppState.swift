@@ -89,6 +89,18 @@ final class AppState: ObservableObject {
     // Papers
     @Published var papers: [PaperPreset] = []
     @Published var paperID: String = "" { didSet { save(); scheduleGamutRefresh() } }
+    /// Zine mode has its own paper list and remembers its own paper. ZineState sets this with the mode.
+    @Published var zinePapers = false {
+        didSet {
+            guard zinePapers != oldValue else { return }
+            let was = paperID
+            paperID = otherPaperID
+            otherPaperID = was
+            rebuildPapers()
+        }
+    }
+    /// The paper last picked in the other mode.
+    private var otherPaperID = ""
     @Published var overrides: [String: PaperOverride] = [:] {
         didSet { saveOverrides(); rebuildPapers() }
     }
@@ -285,6 +297,7 @@ final class AppState: ObservableObject {
     init() {
         let d = UserDefaults.standard
         if let v = d.string(forKey: "paperID") { paperID = v }
+        if let v = d.string(forKey: "zinePaperID") { otherPaperID = v }
         // The sheet size always starts at 8.5 x 11, the most common one, instead of remembering the last used.
         if let v = d.string(forKey: "mode"), let m = LayoutMode(rawValue: v) { mode = m }
         if let v = d.string(forKey: "intent"), let i = Intent(rawValue: v) { intent = i }
@@ -335,7 +348,8 @@ final class AppState: ObservableObject {
         // setting not read yet over the saved ones.
         guard !restoring else { return }
         let d = UserDefaults.standard
-        d.set(paperID, forKey: "paperID")
+        d.set(zinePapers ? otherPaperID : paperID, forKey: "paperID")
+        d.set(zinePapers ? paperID : otherPaperID, forKey: "zinePaperID")
         d.set(sheetID, forKey: "sheetID")
         d.set(mode.rawValue, forKey: "mode")
         d.set(intent.rawValue, forKey: "intent")
@@ -367,7 +381,7 @@ final class AppState: ObservableObject {
 
     func rebuildPapers() {
         papers = PaperCatalog.build(overrides: overrides)
-        let visible = papers.filter { !$0.hidden }
+        let visible = visiblePapers
         if !visible.contains(where: { $0.id == paperID }) {
             let preferred = visible.first(where: { $0.id == Printer.defaultProfile })
             paperID = (preferred ?? visible.first)?.id ?? ""
@@ -376,7 +390,15 @@ final class AppState: ObservableObject {
 
     func setHidden(_ id: String, _ hidden: Bool) {
         var o = overrides[id] ?? PaperOverride()
+        // The zine list followed this one until now: keep it as it was.
+        if o.hiddenInZine == nil { o.hiddenInZine = papers.first { $0.id == id }?.hiddenInZine }
         o.hidden = hidden
+        overrides[id] = o
+    }
+
+    func setHiddenInZine(_ id: String, _ hidden: Bool) {
+        var o = overrides[id] ?? PaperOverride()
+        o.hiddenInZine = hidden
         overrides[id] = o
     }
 
@@ -397,7 +419,7 @@ final class AppState: ObservableObject {
         overrides[paperID] = o
     }
 
-    var visiblePapers: [PaperPreset] { papers.filter { !$0.hidden } }
+    var visiblePapers: [PaperPreset] { papers.filter { zinePapers ? !$0.hiddenInZine : !$0.hidden } }
     var selectedPaper: PaperPreset? { papers.first(where: { $0.id == paperID }) }
     /// The sizes in the Sheet picker. Never empty: hiding every size shows them all again.
     var visibleSheets: [SheetSize] {
