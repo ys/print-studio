@@ -34,6 +34,24 @@ enum ZineFormat: String, CaseIterable, Identifiable {
         case .a6TwoUp: return CGSize(width: 105, height: 148)
         }
     }
+    /// Finished sizes looked for inside an even bleed when the PDF has no TrimBox: the format's, then
+    /// the larger A sizes, which are scaled down to it.
+    var knownTrimSizes: [CGSize] {
+        let a = [CGSize(width: 105, height: 148), CGSize(width: 148, height: 210),
+                 CGSize(width: 210, height: 297), CGSize(width: 297, height: 420)]
+        return ([pageMM] + a.filter { $0.width > pageMM.width })
+            .map { CGSize(width: Millimeters.toPoints(Double($0.width)), height: Millimeters.toPoints(Double($0.height))) }
+    }
+
+    /// A finished page the zine can print: the format's size (±0.5 mm), or larger with the same
+    /// proportions, scaled down to it (an A5 zine printed at A6 is 71%).
+    func accepts(trim: CGSize) -> Bool {
+        let tol = Millimeters.toPoints(0.5)
+        let w = Double(trim.width), h = Double(trim.height)
+        let pw = Double(pageSize.width), ph = Double(pageSize.height)
+        if abs(w - pw) <= tol && abs(h - ph) <= tol { return true }
+        return w > pw && h > ph && abs(w / h - pw / ph) <= 0.01 * pw / ph
+    }
     var pageName: String {
         switch self {
         case .a5Saddle, .a5Signatures: return "A5"
@@ -159,6 +177,7 @@ struct ZineBleed: Equatable {
     static let none = ZineBleed()
     static func uniform(_ b: Double) -> ZineBleed { ZineBleed(left: b, right: b, top: b, bottom: b) }
     var smallest: Double { min(left, right, top, bottom) }
+    func scaled(_ k: Double) -> ZineBleed { ZineBleed(left: left * k, right: right * k, top: top * k, bottom: bottom * k) }
 }
 
 /// Where one page lands on an imposed sheet.

@@ -153,7 +153,10 @@ works too: the app uses its TrimBox and BleedBox, so the marks never print.
   4 by default, so 16 pages). Each one folds on its own; stack them in order and sew through the folds. The last
   signature takes the sheets left over. The preview names the signature and outside sheet of each.
 - A6, two per A4: each sheet carries the same A6 spread twice, one above the other. Cut along the middle, then
-  fold each half. Each run makes two zines. A6 keeps its own Back side setting (Same way by default).
+  fold each half. Each run makes two zines.
+
+Pages larger than the format with the same proportions are scaled down to it: an A5 PDF prints as an A6 zine at
+71%, its bleed shrinking with it. Smaller pages, or pages with other proportions, are refused.
 
 **Creep:** for thicker zines, the inner sheets stick out at the open edge once folded. Creep moves the pages of
 each inner sheet toward the fold, from nothing on the outside sheet up to the amount you set on the centre sheet

@@ -31,12 +31,15 @@ struct ZineSourcePage {
            abs(declared.width - seen.width) > tolerance || abs(declared.height - seen.height) > tolerance {
             trim = declared
         } else {
-            let want = format.pageSize
-            let bx = (seen.width - want.width) / 2
-            let by = (seen.height - want.height) / 2
-            let mm = CGFloat(Millimeters.toPoints(0.5))
-            if bx > mm, by > mm, abs(bx - by) <= mm {
-                trim = CGRect(x: seen.minX + bx, y: seen.minY + by, width: want.width, height: want.height)
+            // The format, or a larger A size scaled down to it, inside an even bleed of up to 10 mm.
+            let mm = CGFloat(Millimeters.toPoints(0.5)), most = CGFloat(Millimeters.toPoints(10))
+            for want in format.knownTrimSizes {
+                let bx = (seen.width - want.width) / 2
+                let by = (seen.height - want.height) / 2
+                if bx > mm, by > mm, bx <= most, abs(bx - by) <= mm {
+                    trim = CGRect(x: seen.minX + bx, y: seen.minY + by, width: want.width, height: want.height)
+                    break
+                }
             }
         }
         trimSize = trim.size
@@ -51,6 +54,11 @@ struct ZineSourcePage {
         bleed = ZineBleed(left: Double(max(trim.minX - outer.minX, 0)), right: Double(max(outer.maxX - trim.maxX, 0)),
                           top: Double(max(outer.maxY - trim.maxY, 0)), bottom: Double(max(trim.minY - outer.minY, 0)))
         transform = upright.concatenating(CGAffineTransform(translationX: -trim.minX, y: -trim.minY))
+    }
+
+    /// The scale that brings the trim to `page`.
+    func fit(to page: CGSize) -> Double {
+        min(Double(page.width) / max(Double(trimSize.width), 1), Double(page.height) / max(Double(trimSize.height), 1))
     }
 
     /// Page space to the page as seen, with the crop box's corner at 0,0. Same turns as PDFPages.draw.
@@ -110,11 +118,11 @@ enum ZineBuilder {
                         let position = slot == .left ? side.left : side.right
                         guard let n = job.sourcePage(position), let page = source.page(at: n) else { continue }
                         let src = ZineSourcePage(page, format: job.format)
-                        let place = job.geometry.placement(slot, back: back, bleed: src.bleed, copy: copy,
+                        // A page off the format size (a little, or an A5 page printed at A6) is scaled to the
+                        // trim, the same in both directions. Its bleed shrinks with it.
+                        let fit = src.fit(to: job.geometry.page)
+                        let place = job.geometry.placement(slot, back: back, bleed: src.bleed.scaled(fit), copy: copy,
                                                            creep: sheet.creepShift(total: job.creep))
-                        // A page a little off the format size is scaled to the trim, the same in both directions.
-                        let fit = min(Double(job.geometry.page.width) / max(Double(src.trimSize.width), 1),
-                                      Double(job.geometry.page.height) / max(Double(src.trimSize.height), 1))
                         ctx.saveGState()
                         ctx.clip(to: place.clip)
                         ctx.concatenate(src.transform

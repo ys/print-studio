@@ -24,10 +24,42 @@ final class ZineValidationTests: XCTestCase {
         XCTAssertTrue(r.has(.wrongSize, .error))
     }
 
-    func testAnA4FileIsWrongAndLooksImposed() throws {
+    func testAnA4FileIsScaledButLooksImposed() throws {
         let r = check(try makeZinePDF(pages: 4, sizeMM: CGSize(width: 210, height: 297)))
-        XCTAssertTrue(r.has(.wrongSize, .error))
+        XCTAssertFalse(r.has(.wrongSize))
+        XCTAssertEqual(r.scale, 148.0 / 210, accuracy: 0.01)
         XCTAssertTrue(r.has(.imposed, .warning))
+    }
+
+    private func checkA6(_ url: URL) -> ZineReport {
+        defer { try? FileManager.default.removeItem(at: url) }
+        return ZineValidation.validate(url: url, format: .a6TwoUp, borderless: true, addBlanks: false)
+    }
+
+    func testA5PagesAreScaledToA6() throws {
+        let r = checkA6(try makeZinePDF(pages: 8, sizeMM: a5))
+        XCTAssertFalse(r.hasErrors, "\(r.errors)")
+        XCTAssertEqual(r.scale, 105.0 / 148, accuracy: 0.01)
+        XCTAssertTrue(r.has(.noBleed, .warning))
+    }
+
+    func testA5BleedShrinksWithThePage() throws {
+        // With a TrimBox, and without one (bleed found from the even margin around the A5 proportions).
+        for trimBox in [true, false] {
+            let r = checkA6(try makeZinePDF(pages: 4, sizeMM: a5Bleed, trimBleedMM: trimBox ? 3 : nil))
+            XCTAssertFalse(r.hasErrors, "\(r.errors)")
+            XCTAssertEqual(r.bleedMM, 3 * 105.0 / 148, accuracy: 0.1)
+        }
+    }
+
+    func testOtherProportionsAreNotScaled() throws {
+        let r = checkA6(try makeZinePDF(pages: 4, sizeMM: CGSize(width: 200, height: 200)))
+        XCTAssertTrue(r.has(.wrongSize, .error))
+    }
+
+    func testSmallerPagesAreNotScaledUp() throws {
+        let r = check(try makeZinePDF(pages: 4, sizeMM: CGSize(width: 105, height: 148)))
+        XCTAssertTrue(r.has(.wrongSize, .error))
     }
 
     func testMixedSizes() throws {

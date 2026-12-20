@@ -27,6 +27,8 @@ struct ZineReport {
     var blanksNeeded = 0
     /// Smallest bleed found on any page, mm.
     var bleedMM: Double = 0
+    /// How much the pages are scaled down to the format: 1 at the format's size.
+    var scale: Double = 1
     /// Lines for the log: what could not be checked, and why.
     var notes: [String] = []
 
@@ -96,15 +98,20 @@ enum ZineValidation {
             r.checks.append(ZineCheck(level: .error, kind: .mixedSizes,
                                       message: "Pages are different sizes: page 1 is \(mm(first.size)), page \(odd.offset + 1) is \(mm(odd.element.size))."))
         }
-        if let bad = sources.enumerated().first(where: { !close($0.element.trimSize, want) }) {
+        if let bad = sources.enumerated().first(where: { !format.accepts(trim: $0.element.trimSize) }) {
             r.checks.append(ZineCheck(level: .error, kind: .wrongSize,
-                                      message: "Page \(bad.offset + 1) is \(mm(bad.element.size)). \(format.pageName) is \(mm(want)), with or without bleed."))
+                                      message: "Page \(bad.offset + 1) is \(mm(bad.element.size)). \(format.pageName) is \(mm(want)), with or without bleed. A larger page with the same proportions is scaled down."))
+        }
+        // Pages larger than the format, with its proportions, are scaled down to it.
+        if let first = sources.first, !close(first.trimSize, want), format.accepts(trim: first.trimSize) {
+            r.scale = first.fit(to: want)
+            r.notes.append("\(mm(first.trimSize)) pages, scaled to \(format.pageName) (\(Int((r.scale * 100).rounded()))%).")
         }
         if let first = sources.first, looksImposed(first.size, format: format) {
             r.checks.append(ZineCheck(level: .warning, kind: .imposed,
                                       message: "This PDF looks imposed already (\(mm(first.size)) pages). Export single pages."))
         }
-        r.bleedMM = Millimeters.fromPoints(sources.map(\.bleed.smallest).min() ?? 0)
+        r.bleedMM = Millimeters.fromPoints(sources.map { $0.bleed.smallest * $0.fit(to: want) }.min() ?? 0)
         if borderless && r.bleedMM < 0.25 {
             r.checks.append(ZineCheck(level: .warning, kind: .noBleed,
                                       message: "No bleed found. Borderless edges may show thin white lines. Export with 3 mm bleed."))
@@ -154,7 +161,7 @@ enum ZineValidation {
 
         if !r.hasErrors {
             let sheets = padded / format.pagesPerSheet
-            var line = "\(n) pages \(format.pageName), \(sheets) sheet\(sheets == 1 ? "" : "s")"
+            var line = "\(n) pages \(format.pageName)\(r.scale < 0.99 ? " (scaled to \(Int((r.scale * 100).rounded()))%)" : ""), \(sheets) sheet\(sheets == 1 ? "" : "s")"
             if format.usesSignatures {
                 line += " " + signatureSummary(sheets: sheets, perSignature: sheetsPerSignature)
             }
