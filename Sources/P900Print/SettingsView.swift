@@ -51,6 +51,7 @@ struct PrinterSettings: View {
                 Toggle("Multi-page PDF printing", isOn: $s.pdfEnabled)
                 Toggle("Tag PDF with paper profile (tested: leave off)", isOn: $s.tagWithPaperProfile)
             }
+            if AppConfig.zine { ZineBackSideSetting() }
         }
         .formStyle(.grouped)
     }

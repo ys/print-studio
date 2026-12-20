@@ -54,11 +54,11 @@ final class ZineState: ObservableObject {
     @Published var sheets: [ZineSheetPreview] = []
     @Published var imposedURL: URL?
     @Published var building = false
-    /// Fronts went to the printer in this session, so the backs can follow.
-    @Published var frontsSent = false
-    @Published var testFrontSent = false
-    /// Fronts and backs print sheets fromSheet through toSheet, to finish a run or redo part of it.
-    /// Backs printed last sheet first go from toSheet down to fromSheet.
+    /// Backs print first, fronts last. True once the backs (or the test sheet's back) went out this session.
+    @Published var backsSent = false
+    @Published var testBackSent = false
+    /// Backs and fronts print sheets fromSheet through toSheet, to finish a run or redo part of it.
+    /// Both go from toSheet down to fromSheet.
     @Published var fromSheet = 1
     @Published var toSheet = Int.max
     /// The range clamped to the sheets there are.
@@ -86,29 +86,15 @@ final class ZineState: ObservableObject {
 
     var sheet: SheetSize? { SheetSize.all.first { $0.id == format.sheetID } }
 
-    // MARK: Per paper and feed
+    // MARK: Two-sided
 
-    private var paperFeedKey: String { "\(app.paperID).\(app.feed.rawValue)" }
-    /// A6 sits on the sheet the other way round from A5, so it keeps its own back side setting.
-    private var backTurnedKey: String { "zineBackTurned.\(format.foldAcross ? "" : "a6.")\(paperFeedKey)" }
-
-    /// Back side drawn turned 180°. With the stack flipped on its long edge that is right for A5, whose
-    /// spread lies across the sheet, and wrong for A6, which stands upright. The test sheet confirms it.
+    /// The side printed second drawn turned 180°. Set in Settings > Printer; Same way unless changed there.
     var backTurned: Bool {
-        get { UserDefaults.standard.object(forKey: backTurnedKey) as? Bool ?? format.foldAcross }
+        get { UserDefaults.standard.bool(forKey: "zineBackSideTurned") }
         set {
             objectWillChange.send()
-            UserDefaults.standard.set(newValue, forKey: backTurnedKey)
+            UserDefaults.standard.set(newValue, forKey: "zineBackSideTurned")
             rebuild()
-        }
-    }
-
-    /// Backs printed last sheet first, for a feed that takes the stack the other way round.
-    var reverseBacks: Bool {
-        get { UserDefaults.standard.bool(forKey: "zineReverseBacks.\(paperFeedKey)") }
-        set {
-            objectWillChange.send()
-            UserDefaults.standard.set(newValue, forKey: "zineReverseBacks.\(paperFeedKey)")
         }
     }
 
@@ -145,8 +131,8 @@ final class ZineState: ObservableObject {
         checkColor(url)
         fromSheet = 1
         toSheet = Int.max
-        frontsSent = false
-        testFrontSent = false
+        backsSent = false
+        testBackSent = false
         addBlanks = false   // rebuilds
         app.logLine("Zine: loaded \(url.lastPathComponent).")
     }
@@ -179,8 +165,8 @@ final class ZineState: ObservableObject {
         report = nil
         sheets = []
         imposedURL = nil
-        frontsSent = false
-        testFrontSent = false
+        backsSent = false
+        testBackSent = false
     }
 
     // MARK: Imposing
@@ -264,14 +250,15 @@ final class ZineState: ObservableObject {
 
     // MARK: Printing
 
+    /// In the order they print: the back of each sheet first, then its front.
     enum Pass {
-        case testFront, testBack, fronts, backs
+        case testBack, testFront, backs, fronts
         var label: String {
             switch self {
-            case .testFront: return "test sheet front"
             case .testBack: return "test sheet back"
-            case .fronts: return "fronts"
+            case .testFront: return "test sheet front"
             case .backs: return "backs"
+            case .fronts: return "fronts"
             }
         }
     }
@@ -314,16 +301,17 @@ final class ZineState: ObservableObject {
         let count = sheetCount * 2
         let pages: [Int]
         switch pass {
-        case .testFront: pages = [1]
         case .testBack: pages = [2]
-        case .fronts, .backs:
-            // Imposed page 2k-1 is the front of sheet k, 2k its back.
+        case .testFront: pages = [1]
+        case .backs, .fronts:
+            // Imposed page 2k-1 is the front of sheet k, 2k its back. Both passes print the last sheet
+            // first, so it ends at the bottom of the stack and, after the fronts, the cover is on top.
             let range = sheetRange
             let all = PageSelection.pages(text: "", count: count, filter: pass == .fronts ? .odd : .even,
-                                          reverse: pass == .backs && reverseBacks).pages ?? []
+                                          reverse: true).pages ?? []
             pages = all.filter { range.contains(($0 + 1) / 2) }
         }
-        let isTest = pass == .testFront || pass == .testBack
+        let isTest = pass == .testBack || pass == .testFront
         let runCopies = isTest ? 1 : max(1, copies)
         let driver = driverSettings
         let settings = LayoutSettings(mode: borderless ? .bleed : .fit, orientation: .portrait, border: 0,
@@ -344,7 +332,7 @@ final class ZineState: ObservableObject {
         if driver.blackAndWhite != nil { extra["zineBlackAndWhite"] = "1" }
         let snapshot = app.currentSettings().merging(extra) { $1 }
         let thumb = sheets.first?.front
-        let sheetsPrinted = pass == .fronts ? pages.count * runCopies : (pass == .testFront ? 1 : 0)
+        let sheetsPrinted = pass == .backs ? pages.count * runCopies : (pass == .testBack ? 1 : 0)
         stop.set(false)
         busy = true
         app.logLine("Zine: printing \(pass.label) of \(source.lastPathComponent) (\(pages.count) side\(pages.count == 1 ? "" : "s")\(runCopies > 1 ? ", \(runCopies) copies" : "")). \(driverLine).")
@@ -373,13 +361,13 @@ final class ZineState: ObservableObject {
                     self.app.logLine(out.text)
                     guard out.pagesSent > 0 else { return }
                     switch pass {
-                    case .testFront:
-                        self.testFrontSent = true
+                    case .testBack:
+                        self.testBackSent = true
                         self.app.logLine("Zine: " + self.flipInstruction(test: true))
-                    case .fronts:
-                        self.frontsSent = true
+                    case .backs:
+                        self.backsSent = true
                         self.app.logLine("Zine: " + self.flipInstruction(test: false))
-                    case .testBack, .backs:
+                    case .testFront, .fronts:
                         break
                     }
                     if sheetsPrinted > 0 {

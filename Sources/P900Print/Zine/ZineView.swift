@@ -214,19 +214,8 @@ struct ZinePanel: View {
                         if let p = z.problem { warning(p) }
                     }
                     section("Two-sided") {
-                        Picker("Back side", selection: Binding(get: { z.backTurned }, set: { z.backTurned = $0 })) {
-                            Text("Same way").tag(false)
-                            Text("Turned 180°").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        Toggle("Print backs last sheet first", isOn: Binding(get: { z.reverseBacks },
-                                                                             set: { z.reverseBacks = $0 }))
-                        Text(z.flipsOnLongEdge
-                             ? "\(z.backTurned ? "Turned 180°" : "Same way"): turn the stack over left to right, like a book page. Print the test sheet to confirm. Both are saved for this paper and feed."
-                             : "\(z.backTurned ? "Turned 180°" : "Same way"): turn the stack over top to bottom. Print the test sheet to confirm. Both are saved for this paper and feed.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        note("Backs first, then fronts. Each pass prints the last sheet first, so it ends at the bottom of the stack and the cover ends on top.")
+                        note("Then turn the stack over \(z.flipsOnLongEdge ? "left to right, like a book page" : "top to bottom"). Print the test sheet to confirm. Back side (\(z.backTurned ? "turned 180°" : "same way")) is in Settings > Printer.")
                     }
                 }
                 .padding(.horizontal, 22)
@@ -338,15 +327,15 @@ struct ZinePanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                Button(z.testFrontSent ? "Test back" : "Test sheet") {
-                    z.print(z.testFrontSent ? .testBack : .testFront)
+                Button(z.testBackSent ? "Test front" : "Test sheet") {
+                    z.print(z.testBackSent ? .testFront : .testBack)
                 }
-                .help(z.testFrontSent
-                      ? "Print the back of sheet 1 on the test sheet you just turned over"
-                      : "Print the front of sheet 1, then turn it over and print its back")
+                .help(z.testBackSent
+                      ? "Print the front of sheet 1 on the test sheet you just turned over"
+                      : "Print the back of sheet 1, then turn it over and print its front")
                 Spacer(minLength: 0)
-                if z.testFrontSent {
-                    Button("Start over") { z.testFrontSent = false }.controlSize(.small)
+                if z.testBackSent {
+                    Button("Start over") { z.testBackSent = false }.controlSize(.small)
                 }
             }
             .disabled(!z.canPrint)
@@ -368,35 +357,33 @@ struct ZinePanel: View {
                     }
                 }
                 .controlSize(.small)
-                .help("Fronts and backs print only these sheets. Same number twice: one sheet.")
-                Text(z.reverseBacks
-                     ? "Backs print sheet \(z.sheetRange.upperBound) first, down to \(z.sheetRange.lowerBound). Fronts print \(z.sheetRange.lowerBound) first."
-                     : "Fronts and backs print sheet \(z.sheetRange.lowerBound) first, up to \(z.sheetRange.upperBound).")
+                .help("Backs and fronts print only these sheets. Same number twice: one sheet.")
+                Text("Backs and fronts print sheet \(z.sheetRange.upperBound) first, down to \(z.sheetRange.lowerBound).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 8) {
-                Button { z.print(.fronts) } label: {
-                    Text("Print fronts").font(.title3.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!z.canPrint)
                 Button { z.print(.backs) } label: {
                     Text("Print backs").font(.title3.weight(.semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!z.canPrint)
-                .help(z.frontsSent ? "Print the backs on the stack you turned over"
-                                   : "Print the backs, on fronts printed earlier and turned over")
+                Button { z.print(.fronts) } label: {
+                    Text("Print fronts").font(.title3.weight(.semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!z.canPrint)
+                .help(z.backsSent ? "Print the fronts on the stack you turned over"
+                                  : "Print the fronts, on backs printed earlier and turned over")
             }
             .controlSize(.large)
-            if z.frontsSent {
+            if z.backsSent {
                 Text(z.flipInstruction(test: false))
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if z.testFrontSent {
+            } else if z.testBackSent {
                 Text(z.flipInstruction(test: true))
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
@@ -442,5 +429,25 @@ struct ZinePanel: View {
         }
         .font(.caption)
         .foregroundStyle(s.palette.warning)
+    }
+}
+
+
+/// Settings > Printer, in zine builds: which way the second side is drawn. Same way unless changed.
+struct ZineBackSideSetting: View {
+    @ObservedObject private var z = ZineState.shared
+
+    var body: some View {
+        Section("Zine") {
+            Picker("Back side", selection: Binding(get: { z.backTurned }, set: { z.backTurned = $0 })) {
+                Text("Same way").tag(false)
+                Text("Turned 180°").tag(true)
+            }
+            .pickerStyle(.segmented)
+            Text("How the side printed second is drawn. If the test sheet comes out upside down on one side, switch it. The turn-over instruction follows it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
